@@ -18,8 +18,10 @@ export default function RitualDialog({ date, now, onClose, onChanged }) {
     Promise.all([api('/activities', { query: { from: date, to: date, nowDate: now.date } }), api(`/days/${date}/note`)])
       .then(([acts, nota]) => {
         if (!vivo) return;
-        setDia(acts.filter((a) => a.startMinutes != null));
-        setEscolhidas(nota.priorities);
+        const doDia = acts.filter((a) => a.startMinutes != null);
+        setDia(doDia);
+        // Uma prioridade pode ter sido excluída ou mudado de dia depois de escolhida.
+        setEscolhidas(nota.priorities.filter((id) => doDia.some((a) => a.id === id)));
         setIntencao(nota.intention || '');
       })
       .catch((e) => setErro(e.message));

@@ -196,4 +196,19 @@ describe('RitualDialog (ritual da manhã)', () => {
     expect(await api(`/days/${HOJE}/note`)).toMatchObject({ priorities: [ids.ingles, ids.academia], intention: 'Terminar a lista.' });
     expect(onChanged).toHaveBeenCalled();
   });
+
+  test('prioridade de uma atividade excluída não impede salvar de novo', async () => {
+    const { default: RitualDialog } = await import('./RitualDialog.jsx');
+    await api(`/days/${HOJE}/note`, { method: 'PATCH', body: { priorities: [ids.ingles, ids.jantar] } });
+    await api(`/activities/${ids.ingles}`, { method: 'DELETE', body: { now } });
+    comRota(<RitualDialog date={HOJE} now={now} onClose={() => {}} onChanged={() => {}} />);
+    const dlg = await screen.findByRole('dialog', { name: 'Este é o seu dia' });
+    await within(dlg).findByText('5 atividades planejadas.');
+    await user.click(within(dlg).getByRole('button', { name: 'Continuar' }));
+    expect(within(dlg).getByText(/1 de 3 escolhidas/)).toBeInTheDocument();
+    await user.click(within(dlg).getByRole('button', { name: 'Continuar' }));
+    await user.click(within(dlg).getByRole('button', { name: 'Começar o dia' }));
+    expect(await within(dlg).findByRole('heading', { name: 'Dia planejado' })).toBeInTheDocument();
+    expect((await api(`/days/${HOJE}/note`)).priorities).toEqual([ids.jantar]);
+  });
 });
