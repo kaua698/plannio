@@ -15,7 +15,7 @@ const declaradas = new Set([...tokens.matchAll(/^\s*(--lp-[a-z0-9-]+):/gm)].map(
 
 describe('área de personalização em CSS', () => {
   test.each(['CORES', 'TIPOGRAFIA', 'TAMANHOS', 'ESPAÇAMENTOS', 'POSICIONAMENTO', 'IMAGENS', 'ANIMAÇÕES', 'RESPONSIVIDADE'])('tem a seção %s', (secao) => {
-    expect(tokens).toMatch(new RegExp(`=+ *\\n?.*\\d+\\. ${secao}`));
+    expect(tokens).toMatch(new RegExp(`=+ *\\r?\\n?.*\\d+\\. ${secao}`));
   });
 
   test('toda configuração diz o que alterar na própria linha', () => {

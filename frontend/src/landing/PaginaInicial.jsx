@@ -6,7 +6,7 @@ import { DESKTOP, MOTION, SplitText, gsap, useGSAP, useMagnetic, useReveal } fro
 import { AppMock, Cta, DayBar, Demonstracao, Faq, Footer, Meter, Nav, Options, Squares } from './parts.jsx';
 
 const { hero, demonstracao, comoFunciona, recursos, duvidas } = TEXTOS;
-const { ofensiva, metas, inbox, diasDaSemana } = DADOS_EXEMPLO;
+const { ofensiva, metas, hoje, diasDaSemana } = DADOS_EXEMPLO;
 
 // Ilustração de cada card de recursos. O card escolhe a sua em TEXTOS.recursos.cards.
 const PECAS = {
@@ -15,7 +15,6 @@ const PECAS = {
   metas: () => metas.map((m) => <Meter key={m.rotulo} {...m} />),
   dias: () => <div className="lp-dias" aria-hidden="true">{diasDaSemana.map((d, i) => <i key={i} className={d.ativo ? 'on' : ''}>{d.letra}</i>)}</div>,
   faixa: () => <DayBar />,
-  inbox: () => <ul className="lp-inbox" aria-hidden="true">{inbox.map((item) => <li key={item}>{item}</li>)}</ul>,
 };
 
 export default function PaginaInicial({ pronto }) {
@@ -46,7 +45,7 @@ export default function PaginaInicial({ pronto }) {
       // Ao rolar: a tela do app se endireita e os cards flutuantes sobem.
       gsap.fromTo('.lp-palco .mk', { rotateX: appInclinado.inclinacao, scale: appInclinado.escalaInicial }, { rotateX: 0, scale: 1, ease: 'none', scrollTrigger: { trigger: '.lp-palco', start: appInclinado.inicioRolagem, end: appInclinado.fimRolagem, scrub: appInclinado.suavizacao } });
       gsap.to('.lp-flutuante-ofensiva', { yPercent: flutuantes.subidaOfensiva, ease: 'none', scrollTrigger: { trigger: '.lp-palco', start: 'top 60%', end: 'bottom top', scrub: 1 } });
-      gsap.to('.lp-flutuante-inbox', { yPercent: flutuantes.subidaInbox, ease: 'none', scrollTrigger: { trigger: '.lp-palco', start: 'top 60%', end: 'bottom top', scrub: 1 } });
+      gsap.to('.lp-flutuante-dia', { yPercent: flutuantes.subidaDia, ease: 'none', scrollTrigger: { trigger: '.lp-palco', start: 'top 60%', end: 'bottom top', scrub: 1 } });
 
       // Detalhes das seções.
       gsap.utils.toArray('.lp-card .lp-meter i').forEach((el) => {
@@ -86,7 +85,7 @@ export default function PaginaInicial({ pronto }) {
           <div className="lp-palco">
             <AppMock />
             <div className="lp-flutuante lp-flutuante-ofensiva" data-follow={ANIMACOES.flutuantes.forcaMouseOfensiva} aria-hidden="true"><small>Ofensiva</small><b className="lp-num">{ofensiva.dias} <i>dias</i></b></div>
-            <div className="lp-flutuante lp-flutuante-inbox" data-follow={ANIMACOES.flutuantes.forcaMouseInbox} aria-hidden="true"><small>Inbox</small>{inbox.map((item) => <span key={item}>{item}</span>)}</div>
+            <div className="lp-flutuante lp-flutuante-dia" data-follow={ANIMACOES.flutuantes.forcaMouseDia} aria-hidden="true"><small>Hoje</small><b className="lp-num">{hoje.feitas} <i>de {hoje.total}</i></b></div>
           </div>
         </section>
 

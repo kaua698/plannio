@@ -213,7 +213,6 @@
   --lp-card-folga: 24px; /* ALTERE AQUI A FOLGA INTERNA DOS CARDS DE RECURSOS */
   --lp-card-distancia-textos: 8px; /* ALTERE AQUI A DISTÂNCIA ENTRE O TÍTULO E O TEXTO DOS CARDS */
   --lp-quadrados-largura-maxima: 280px; /* ALTERE AQUI A LARGURA MÁXIMA DOS QUADRADOS DA OFENSIVA NOS CARDS */
-  --lp-inbox-item-folga: 8px 10px; /* ALTERE AQUI A FOLGA DOS ITENS DO CARD DA INBOX */
   --lp-card-distancia-peca: 16px; /* ALTERE AQUI A DISTÂNCIA ENTRE O TEXTO E A ILUSTRAÇÃO DO CARD */
   --lp-grade-distancia: 12px; /* ALTERE AQUI A DISTÂNCIA ENTRE OS CARDS DE RECURSOS */
   --lp-grade-topo: 44px; /* ALTERE AQUI A DISTÂNCIA ENTRE O TÍTULO E OS CARDS DE RECURSOS */
@@ -271,8 +270,8 @@
   /* Cards flutuantes sobre a tela do app */
   --lp-flutuante-ofensiva-esquerda: -22px; /* ALTERE AQUI A POSIÇÃO HORIZONTAL DO CARD OFENSIVA */
   --lp-flutuante-ofensiva-base: 16%; /* ALTERE AQUI A ALTURA DO CARD OFENSIVA, CONTADA DE BAIXO */
-  --lp-flutuante-inbox-direita: -22px; /* ALTERE AQUI A POSIÇÃO HORIZONTAL DO CARD INBOX */
-  --lp-flutuante-inbox-topo: 22%; /* ALTERE AQUI A ALTURA DO CARD INBOX, CONTADA DE CIMA */
+  --lp-flutuante-dia-direita: -22px; /* ALTERE AQUI A POSIÇÃO HORIZONTAL DO CARD DO DIA */
+  --lp-flutuante-dia-topo: 22%; /* ALTERE AQUI A ALTURA DO CARD DO DIA, CONTADA DE CIMA */
 
   /* Inclinação 3D da tela do app */
   --lp-app-perspectiva: 1300px; /* ALTERE AQUI A PROFUNDIDADE 3D. MENOR DEIXA MAIS EXAGERADO */

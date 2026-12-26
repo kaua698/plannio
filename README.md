@@ -4,7 +4,7 @@
 
 O Plannio é uma aplicação web para organizar o dia a dia. Você coloca o que vai fazer em cada horário, como acordar, ir para a faculdade e estudar. O site mostra o que fazer naquela hora, você marca o que fez e acompanha sua semana com uma ofensiva.
 
-> **Status do projeto:** funcional, com contas, banco de dados e testes automatizados. Preparado para publicação na Vercel.
+> **Status do projeto:** funcional, com contas, banco de dados e testes automatizados. Roda localmente.
 
 ## Sumário
 
@@ -18,11 +18,11 @@ O Plannio é uma aplicação web para organizar o dia a dia. Você coloca o que 
 - [Fluxo principal: reorganizar o dia](#fluxo-principal-reorganizar-o-dia)
 - [Tratamento de erros](#tratamento-de-erros)
 - [Arquitetura e tecnologias](#arquitetura-e-tecnologias)
+- [Desempenho](#desempenho)
 - [Critérios de aceite](#critérios-de-aceite)
 - [Definição de pronto](#definição-de-pronto)
 - [Como executar](#como-executar)
 - [Testes](#testes)
-- [Como publicar na Vercel](#como-publicar-na-vercel)
 - [Limitações conhecidas](#limitações-conhecidas)
 - [Roteiro](#roteiro)
 
@@ -58,12 +58,15 @@ As agendas comuns registram compromissos, mas raramente mostram o dia inteiro co
 | Etapas dentro de uma atividade | Detecção automática de atrasos |
 | Visão semanal | Integração com outros calendários |
 | Ofensiva e progresso da semana | Compartilhamento e recursos entre usuários |
-| Categorias e metas semanais por categoria | Provas, entregas e matérias |
-| Inbox para atividades sem horário | Inteligência artificial (as sugestões usam regras definidas) |
-| Reorganização com até três sugestões e confirmação | Cronômetro, Pomodoro e medição automática de tempo |
-| Fechamento do dia | Medalhas e ranking |
+| Categorias e metas semanais por categoria | Provas, entregas e notas |
+| Cópia dos horários de um dia para outro | Inteligência artificial (as sugestões usam regras definidas) |
+| Reorganização com até três sugestões e confirmação | Lembretes e notificações |
+| Fechamento do dia, com energia e reflexão | Medalhas e ranking |
+| Modo foco com cronômetro | Arrastar atividades pela semana |
+| Estudos com revisão espaçada | Flashcards dentro do aplicativo |
+| Ritual da manhã, sequências e revisão da semana | Sugestões geradas por inteligência artificial |
 | Tema claro e escuro; uso em computador e celular | Assinaturas e pagamentos |
-| Site publicado em link público com HTTPS | Uso offline |
+| Execução local com banco PostgreSQL | Uso offline |
 
 ## Histórias de usuário
 
@@ -75,22 +78,30 @@ As agendas comuns registram compromissos, mas raramente mostram o dia inteiro co
 - Como **usuário**, quero ver como está indo minha semana, para que eu entenda quanto do planejado estou cumprindo.
 - Como **pessoa que se atrasou**, quero receber até três sugestões de novo horário, para que eu refaça o dia sem começar do zero.
 - Como **pessoa com compromissos fixos**, quero protegê-los, para que nenhuma sugestão mexa neles.
-- Como **usuário**, quero guardar atividades sem horário na Inbox, para que eu não esqueça delas enquanto decido quando fazê-las.
 
 ## Funcionalidades
 
-O site é organizado em sete áreas: **Hoje**, **Planejar**, **Semana**, **Repetições**, **Inbox**, **Progresso** e **Configurações**.
+O site é organizado em oito áreas: **Hoje**, **Planejar**, **Semana**, **Repetições**, **Estudos**, **Foco**, **Progresso** e **Configurações**.
 
 ### Hoje
 
-- Atividade do momento, com tempo restante, etapas e botões para concluir ou reorganizar.
+- Atividade do momento, com o tempo que falta, etapas e botões para focar nela, concluir ou reorganizar.
 - Rotina do dia em ordem de horário, com uma caixa para marcar o que foi feito.
-- Ofensiva atual e quanto do dia já foi cumprido.
-- Metas da semana, itens da Inbox e atalho para fechar o dia.
+- Até 3 prioridades do dia e a intenção, escolhidas no ritual da manhã.
+- Ofensiva atual, escudos e quanto do dia já foi cumprido.
+- Revisões de estudo do dia e as sequências "quando… então…".
+- Metas da semana, atalho para fechar o dia e, no fim de semana, para a revisão da semana.
+
+### Foco
+
+- Área própria no menu, com o cronômetro de uma atividade de hoje (a de agora já vem escolhida): 25 min, 50 min ou até o fim da atividade.
+- Etapas marcadas sem sair do foco e contagem das sessões do dia.
+- Ao terminar, pergunta como foi e grava o início e o término reais da sessão.
 
 ### Planejar
 
-- Escolha do dia, com os horários ocupados e os intervalos livres.
+- Escolha do dia, com a carga de cada dia da semana, e lista somente com os horários cadastrados.
+- Resumo do dia: tempo ocupado e livre, divisão por categoria, horários livres e sugestão de bloco quando uma meta está atrasada.
 - Formulário com nome, início, término, categoria, tipo (fixo ou flexível), repetição e etapas opcionais.
 - Repetição só naquele dia, todos os dias, em dias úteis, em dias escolhidos ou em um intervalo personalizado.
 - Cópia das atividades de outro dia, sem sobrepor o que já está planejado.
@@ -98,21 +109,35 @@ O site é organizado em sete áreas: **Hoje**, **Planejar**, **Semana**, **Repet
 
 ### Semana e Repetições
 
-- Grade com os sete dias e o quanto foi cumprido em cada dia.
-- Lista das ações que se repetem, com regra e horário.
+- Os sete dias lado a lado, com as atividades cadastradas e o quanto foi cumprido em cada dia.
+- Lista das ações que se repetem, separada em manhã, tarde e noite, com regra e horário.
+- Sequências "quando… então…": uma ação nova presa a uma repetição que já existe, com os últimos 10 dias.
 - Alteração somente de um dia ou deste dia em diante, sem mudar o passado.
 - Encerramento de uma repetição a partir de uma data.
 
-### Inbox e reorganização
+### Estudos
 
-- Atividades sem horário, com duração estimada.
-- Busca de horários livres para encaixar um item da Inbox, sem mover outras atividades.
+- Horário de estudo: início, término e dias da semana, que viram uma repetição na categoria Estudos.
+- Matérias e assuntos estudados.
+- Ao registrar um assunto, revisões marcadas para 1, 3, 7 e 14 dias depois.
+- "Acertei" encerra a revisão; "Errei bastante" traz o assunto de volta no dia seguinte.
+- Quantidade de revisões nos próximos 7 dias.
+
+### Rituais e revisão da semana
+
+- Ritual da manhã: ver o dia, escolher até 3 prioridades e escrever a intenção.
+- Fechar o dia: resumo, status do que ficou aberto, passar avulsas para amanhã, energia de 1 a 5 e reflexão.
+- Revisão da semana: percentual cumprido, melhor e pior dia, metas atrasadas, atividade que mais mudou, reflexão e ajustes para a próxima semana.
+
+### Reorganização
+
 - Até três sugestões de novo horário para uma atividade flexível, mantendo a duração e os compromissos fixos.
 - Visualização de todas as mudanças antes da confirmação.
 
 ### Progresso e configurações
 
-- Ofensiva atual e maior ofensiva.
+- Ofensiva atual, maior ofensiva e escudos.
+- Mapa de constância das últimas 26 semanas, melhores horários do dia e hábitos rumo aos 66 dias.
 - Percentual cumprido em cada dia da semana.
 - Tempo planejado e realizado por categoria, e histórico de alterações.
 - Categorias com cor e meta semanal opcional, horário do dia, tema e dados da conta.
@@ -131,9 +156,12 @@ O site é organizado em sete áreas: **Hoje**, **Planejar**, **Semana**, **Repet
 | RF06 | O sistema deve permitir dividir uma atividade em etapas. |
 | RF07 | O sistema deve mostrar a semana e o quanto foi cumprido em cada dia. |
 | RF08 | O sistema deve calcular a ofensiva e o progresso por categoria, com metas semanais. |
-| RF09 | O sistema deve guardar atividades sem horário na Inbox e encaixá-las em horários livres. |
-| RF10 | O sistema deve sugerir até três novos horários e só alterar a agenda após confirmação. |
-| RF11 | O sistema deve permitir fechar o dia, registrando o que aconteceu com o que ficou aberto. |
+| RF09 | O sistema deve sugerir até três novos horários e só alterar a agenda após confirmação. |
+| RF10 | O sistema deve permitir fechar o dia, registrando o que aconteceu com o que ficou aberto. |
+| RF11 | O sistema deve oferecer um modo foco com cronômetro que registre o início e o término reais. |
+| RF12 | O sistema deve marcar revisões espaçadas para cada assunto estudado. |
+| RF13 | O sistema deve guardar as prioridades do dia, a reflexão do dia e a da semana. |
+| RF14 | O sistema deve mostrar a constância dos últimos meses e uma revisão de cada semana. |
 
 ### Requisitos não funcionais
 
@@ -151,7 +179,10 @@ O site é organizado em sete áreas: **Hoje**, **Planejar**, **Semana**, **Repet
 ## Regras de negócio
 
 - **Status:** toda atividade agendada começa como pendente. Ela pode ser marcada como concluída, parcial, não realizada ou adiada.
-- **Ofensiva:** um dia conta somente quando todas as atividades que ficaram nele estão concluídas. Atividades movidas para outro dia ou para a Inbox deixam de contar naquele dia. Dias sem atividades não somam nem quebram a sequência, e hoje só quebra quando terminar.
+- **Ofensiva:** um dia conta somente quando todas as atividades que ficaram nele estão concluídas. Atividades movidas para outro dia deixam de contar naquele dia. Dias sem atividades não somam nem quebram a sequência, e hoje só quebra quando terminar.
+- **Escudo:** a cada 7 dias completos seguidos, a pessoa ganha 1 escudo (no máximo 2). Um dia passado que não ficou completo gasta um escudo em vez de zerar a ofensiva: ele não soma, mas também não quebra. Sem escudo, a ofensiva volta a zero.
+- **Revisão espaçada:** cada assunto estudado gera revisões em 1, 3, 7 e 14 dias. Responder "Errei bastante" marca a mesma etapa de novo para o dia seguinte.
+- **Prioridades:** até 3 por dia, escolhidas entre as atividades daquele dia.
 - **Compromissos fixos:** nunca são movidos por uma sugestão, apenas por edição manual.
 - **Sugestões:** a busca tem três etapas e traz a opção mais cedo de cada uma. Uma sugestão move até duas outras atividades, somente flexíveis e pendentes, sempre para mais tarde no mesmo dia.
 - **Tempo realizado:** usa o horário real, quando informado. Sem ele, uma atividade concluída conta a duração planejada, e as demais contam zero.
@@ -202,7 +233,7 @@ sequenceDiagram
 
 | Situação | Como o sistema responde |
 |---|---|
-| Não há horário disponível nos dias pesquisados | Explica a situação e oferece escolher outro dia ou enviar a atividade para a Inbox. Ela nunca é perdida. |
+| Não há horário disponível nos dias pesquisados | Explica a situação e oferece escolher outro dia. A atividade continua onde estava. |
 | A agenda mudou entre a sugestão e a confirmação | Não salva nada, avisa o usuário e calcula novas opções com a agenda atual. |
 | A conexão cai durante a confirmação | Mantém a tela aberta, avisa do erro e oferece **Tentar novamente**, sem duplicar alterações. |
 | A sessão expirou | Pede novo login e não altera nenhuma atividade. |
@@ -222,7 +253,6 @@ flowchart LR
 | **Frontend** | React, Vite, JavaScript, React Router e CSS | Telas, navegação, formulários, temas e responsividade |
 | **Backend** | Node.js, Express e JavaScript (API REST) | Autenticação, validação, repetições, reorganização, ofensiva e progresso |
 | **Armazenamento** | PostgreSQL com Prisma | Usuários, sessões, categorias, atividades, etapas, repetições e histórico |
-| **Publicação** | Vercel e Neon | Site, API e banco acessíveis por um link público com HTTPS |
 
 **Por que esta combinação:** React e Node.js permitem usar JavaScript em todo o projeto, o que facilita aprender, manter e explicar o código. O backend próprio protege as contas e concentra as regras mais importantes. O PostgreSQL é adequado porque os dados são relacionados entre si, e as transações garantem que uma reorganização nunca fique salva pela metade.
 
@@ -246,7 +276,6 @@ plannio/
 │     └─ lib/            # Hash de senha, cookie e erros
 ├─ shared/               # Regras usadas pelos dois lados: repetições, reorganização, ofensiva e progresso
 ├─ e2e/                  # Testes de ponta a ponta com Playwright
-├─ api/                  # Entrada do servidor na Vercel
 ├─ infra/                # PostgreSQL para o ambiente local
 └─ scripts/              # Comando que sobe o site completo
 ```
@@ -262,6 +291,48 @@ plannio/
 | **Etapa** | Item de uma lista dentro da atividade |
 | **Repetição** | Modelo da atividade e regra de repetição |
 | **Registro de alteração** | Plano anterior e novo plano de cada reorganização ou mudança de horário |
+| **Anotação do dia** | Prioridades, intenção, energia, reflexão do dia e da semana |
+| **Matéria, assunto e revisão** | O que foi estudado e quando revisar cada assunto |
+| **Sequência** | Ação presa a uma repetição e os dias em que foi feita |
+
+## Desempenho
+
+Medido no computador de desenvolvimento, com o PostgreSQL de teste e uma agenda de 8 repetições diárias com etapas, mais atividades avulsas. Os tempos são a mediana de 7 chamadas; "consultas" conta as idas ao banco em cada chamada.
+
+| O que foi medido | Antes | Depois |
+|---|---|---|
+| Atividades da semana | 203 ms, 126 consultas, 44,9 KB | 35 ms, 6 consultas, 5,5 KB |
+| Atividades do dia | 54 ms, 22 consultas, 6,7 KB | 31 ms, 6 consultas, 1,4 KB |
+| Abrir a tela Hoje (tudo o que é baixado) | 406 KB, 6 chamadas à API | 194 KB, 5 chamadas à API |
+| Primeira captura da página inicial | 75 KB (JPEG) | 26 KB (AVIF) |
+| JavaScript inicial da página inicial | 265 KB (81 KB comprimido) | 201 KB (67 KB comprimido) |
+
+O que mudou:
+
+- **Listas sem consultas repetidas.** Etapas e categorias de uma lista inteira de atividades vêm em duas consultas, em vez de duas por atividade (`presentMany` em `shared/src/core/activities.js`).
+- **Respostas comprimidas.** O servidor Express usa Brotli (ou gzip, se o navegador não aceitar Brotli) para HTML, CSS, JavaScript e JSON. Imagens e fontes ficam de fora, porque já são comprimidas.
+- **Cache no navegador.** Arquivos do build, que têm a versão no nome, ficam um ano no cache. As imagens ficam um dia. A página e a API nunca ficam guardadas. A regra está em `backend/src/app.js`.
+- **Sem chamadas duplicadas.** Leituras iguais feitas ao mesmo tempo dividem a mesma requisição. Categorias e repetições ficam guardadas por 30 segundos no navegador, e qualquer alteração apaga essa cópia (`frontend/src/services/api.js`).
+- **Tempo limite.** O navegador desiste de uma resposta depois de 20 segundos e mostra uma mensagem clara. A conexão com o banco desiste depois de 10 segundos, e cada consulta depois de 15 (`backend/src/stores.js`).
+- **Esqueletos de carregamento.** Enquanto os dados chegam, cada tela mostra blocos no formato do conteúdo, em vez de espaço vazio ou de uma mensagem de "nada aqui" antes da hora.
+- **Resposta imediata.** Marcar uma atividade, marcar uma etapa, concluir pela tela Hoje e mudar o status ao fechar o dia aparecem na hora. Se o servidor recusar, a tela volta ao que está salvo e mostra o motivo.
+- **Imagens leves.** As capturas da página inicial têm versões AVIF e WebP em 640 e 1280 px, com o JPEG como reserva. Elas só baixam quando a pessoa chega perto delas.
+- **Telas do aplicativo em arquivo separado.** Quem só abre a página inicial não baixa as telas do aplicativo. Elas começam a baixar sozinhas no login, no cadastro, ou assim que alguém abre uma tela do aplicativo.
+
+Avaliados e não adotados:
+
+| Item | Motivo |
+|---|---|
+| Redis | Depois da correção, as chamadas levam de 20 a 40 ms, quase tudo ida e volta ao banco. Um Redis também é acesso pela rede, custaria um serviço a mais e exigiria separar os dados por pessoa. Não traria ganho que compense. |
+| Filas de processamento | Não há envio de e-mail, integração externa nem tarefa demorada. Toda operação termina dentro da própria requisição. |
+| Debounce em busca | O aplicativo não tem campo de busca nem de preenchimento automático. |
+| Paginação nova | O histórico, que cresce sem limite, já é paginado de 50 em 50. As atividades sempre são pedidas por intervalo de datas (até 62 dias). Repetições e categorias são listas pequenas, de que outras telas precisam inteiras. |
+| CDN | O projeto roda localmente, servido pelo próprio Express, então não há CDN a configurar. Ao publicar numa hospedagem com CDN, basta manter o mesmo cache: um ano para `/assets` e um dia para `/imagens`. |
+| Streaming de IA | O Plannio não usa inteligência artificial. |
+
+### Imagens
+
+Ao trocar ou incluir uma captura em `frontend/public/imagens`, gere as versões com o mesmo nome: `nome.avif` e `nome.webp` em 1280 px, e `nome-640.avif`, `nome-640.webp` e `nome-640.jpg` em 640 px. Depois, inclua o caminho em `frontend/src/landing/config/imagens-otimizadas.js`. Qualquer conversor serve, como o [Squoosh](https://squoosh.app). As atuais usam AVIF com qualidade 60 e WebP com qualidade 80. Uma captura que não está na lista continua funcionando, só que no JPEG original.
 
 ## Critérios de aceite
 
@@ -269,21 +340,20 @@ plannio/
 - Dois usuários não conseguem ver nem alterar dados um do outro, mesmo chamando a API diretamente.
 - Uma atividade sem nome ou com término antes do início não é salva, e o erro aparece junto ao campo.
 - Na tela Hoje, às 14:20 do exemplo, o cartão principal mostra Hora de estudar com 1h10 restante.
-- Em Planejar, é possível escolher um dia, clicar em um horário livre e salvar, e a atividade aparece em Planejar e Semana.
+- Em Planejar, é possível escolher um dia, adicionar início, término e atividade e salvar, e a atividade aparece em Planejar e Semana.
 - Uma ação marcada para dias úteis aparece de segunda a sexta, e alterar só a de quarta não muda as outras.
 - “Este e os próximos” não muda dias passados nem perde uma alteração individual futura.
 - No exemplo do fluxo principal, as três opções aparecem nessa ordem, sem mover a Academia.
 - Antes de confirmar, nada muda; ao confirmar, todas as alterações são salvas juntas.
-- Quando não há horário disponível, é possível escolher outro dia ou a Inbox, e a atividade continua existindo.
+- Quando não há horário disponível, é possível escolher outro dia, e a atividade continua existindo.
 - Marcar uma atividade atualiza a barra do dia e a ofensiva.
 - A ofensiva segue as regras definidas, inclusive após recarregar a página.
-- Encaixar um item da Inbox não move outras atividades e, ao confirmar, tira o item da Inbox.
 - Progresso mostra a ofensiva atual e a maior, o cumprido por dia e o tempo por categoria.
 - Depois de fechar o navegador e entrar novamente, os dados continuam salvos, e o plano original de uma atividade reorganizada aparece no histórico.
 - A conta pode ser excluída após confirmação e não permite novo acesso.
 - Um mesmo e-mail nunca gera duas contas, mesmo com pedidos simultâneos.
-- As sete áreas funcionam em 360 px e em computador, nos dois temas, sem rolagem horizontal da página.
-- No link público com HTTPS, a mesma conta mostra os mesmos dados no computador e no celular.
+- As oito áreas funcionam em 360 px e em computador, nos dois temas, sem rolagem horizontal da página.
+- Depois de reiniciar o servidor, a mesma conta continua com os mesmos dados.
 
 ## Definição de pronto
 
@@ -292,8 +362,8 @@ O Plannio será considerado finalizado quando:
 - todos os critérios de aceite forem cumpridos sem travamentos;
 - os cenários de erro mostrarem mensagens claras, sem perda de dados;
 - as regras de repetição, reorganização e ofensiva tiverem testes automatizados passando;
-- o site estiver publicado com HTTPS e testado em Chrome, Edge, Firefox e Safari, em computador e celular;
-- o repositório tiver instruções para instalar, configurar o banco, executar e publicar o projeto;
+- o site tiver sido testado em Chrome, Edge, Firefox e Safari, em computador e celular;
+- o repositório tiver instruções para instalar, configurar o banco, e executar o projeto;
 - nenhuma senha ou chave secreta estiver salva no repositório.
 
 ## Como executar
@@ -340,8 +410,7 @@ O site abre em `http://localhost:5173`, e a API responde em `http://localhost:30
 |---|---|
 | `JWT_SECRET` | Obrigatória. Assina o cookie de sessão, com pelo menos 32 caracteres |
 | `DATABASE_URL` | Conexão com o PostgreSQL. Obrigatória em produção; vazia em desenvolvimento, usa memória |
-| `DATABASE_URL_UNPOOLED` | Conexão direta usada nas migrações. Criada pela integração da Neon na Vercel |
-| `APP_URL` | Endereço do site. Opcional na Vercel, onde é detectado sozinho |
+| `APP_URL` | Endereço do site, usado na checagem de origem. Localmente, `http://localhost:5173` |
 | `PORT`, `NODE_ENV` | Porta e ambiente |
 
 ## Testes
@@ -358,35 +427,24 @@ Os cenários de conta precisam do PostgreSQL ligado. No PowerShell:
 $env:E2E_DATABASE_URL="postgresql://plannio:plannio@localhost:5433/plannio_test"; npm run test:e2e
 ```
 
-## Como publicar na Vercel
-
-As telas são publicadas como arquivos estáticos, e a API roda em uma função (`api/index.js`). O arquivo `vercel.json` já define a construção e as rotas.
-
-1. Envie o projeto para a branch `main` do GitHub.
-2. Na Vercel, importe o repositório, mantendo a pasta raiz.
-3. Em Environment Variables, crie `JWT_SECRET` com um valor gerado pelo comando da seção anterior.
-4. Faça o primeiro deploy. Ele falha por ainda não haver banco, o que é esperado.
-5. Na aba Storage do projeto, crie um banco Neon e conecte ao projeto. A integração cria `DATABASE_URL` e `DATABASE_URL_UNPOOLED`.
-6. Em Deployments, escolha **Redeploy**. As migrações rodam durante a construção.
-
 ## Limitações conhecidas
 
 - Não há confirmação de e-mail nem recuperação de senha.
 - Não há limite de tentativas de login, previsto para uma etapa futura de segurança.
 - O cadastro informa quando um e-mail já existe.
 - Não há tela para trocar a senha.
+- O projeto roda localmente e não tem publicação configurada.
 
 ## Roteiro
 
 - [x] Especificação do produto
 - [x] Interface
 - [x] Base do projeto, banco de dados e contas
-- [x] Atividades, etapas, repetições e Inbox
+- [x] Atividades, etapas e repetições
 - [x] Reorganização assistida
 - [x] Ofensiva, progresso e histórico
 - [x] Telas e responsividade
 - [x] Testes do fluxo completo
 - [x] Sessões revogáveis
 - [x] Página de apresentação
-- [ ] Publicação
 - [ ] Confirmação de e-mail, recuperação de senha e limite de tentativas

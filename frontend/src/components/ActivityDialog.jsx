@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api.js';
-import { formatMinutes, formatRange, parseTime } from '../lib/time.js';
-import { STATUS_LABEL } from './StatusChip.jsx';
+import { formatDuration, formatMinutes, formatRange, parseTime } from '../lib/time.js';
+import { weekdayLong } from '../lib/dates.js';
+import { categoryStyle } from '../lib/categories.js';
+import StatusChip, { STATUS_LABEL } from './StatusChip.jsx';
 import ReorganizeDialog from './ReorganizeDialog.jsx';
 
 const STATUSES = ['PENDING', 'DONE', 'PARTIAL', 'NOT_DONE', 'POSTPONED'];
+const PRIORIDADE = { LOW: 'baixa', MEDIUM: 'média', HIGH: 'alta' };
 const reorganizable = (a) => !a.isFixed && ['PENDING', 'POSTPONED'].includes(a.status);
 
-// Janela de uma atividade: status, horário real, etapas e atalhos para editar ou reorganizar.
+// Janela de uma atividade: status, início e término feitos, etapas e atalhos para editar ou reorganizar.
 export default function ActivityDialog({ activity: initial, now, onClose, onChanged }) {
   const ref = useRef(null);
   const navigate = useNavigate();
@@ -37,23 +40,54 @@ export default function ActivityDialog({ activity: initial, now, onClose, onChan
     } catch (e) { setError(Object.values(e.fields || {})[0] || e.message); }
   };
 
+  // A etapa muda na tela na hora; se o servidor recusar, só ela volta ao que era.
   const toggleStep = async (s) => {
-    try { setA(await api(`/activities/${a.id}/steps/${s.id}`, { method: 'PATCH', body: { done: !s.done } })); onChanged(); } catch (e) { setError(e.message); }
+    const marca = (done) => setA((x) => ({ ...x, steps: x.steps.map((y) => (y.id === s.id ? { ...y, done } : y)) }));
+    marca(!s.done);
+    setError('');
+    try {
+      await api(`/activities/${a.id}/steps/${s.id}`, { method: 'PATCH', body: { done: !s.done } });
+      onChanged();
+    } catch (e) { marca(s.done); setError(e.message); }
   };
 
   if (reorganizing) return <ReorganizeDialog activity={a} now={now} onClose={onClose} onChanged={onChanged} />;
 
+  const feitas = a.steps.filter((s) => s.done).length;
+  const tags = [a.isFixed && 'Fixo', a.routineId && 'Repete', a.priority && `Prioridade ${PRIORIDADE[a.priority]}`].filter(Boolean);
+
   return (
-    <dialog ref={ref} className="dlg" aria-labelledby="act-title" onClose={onClose}>
-      <h2 id="act-title">{a.name}</h2>
-      <p className="dlg-text">{formatRange(a.startMinutes, a.endMinutes)}{a.category ? ` · ${a.category.name}` : ''}{a.isFixed ? ' · Fixo' : ''}</p>
+    <dialog ref={ref} className="dlg ad" aria-labelledby="act-title" onClose={onClose} style={categoryStyle(a.category?.color)}>
+      <header className="ad-head">
+        <div className="ad-titulo">
+          {a.category && <span className="ad-cat">{a.category.name}</span>}
+          <h2 id="act-title">{a.name}</h2>
+        </div>
+        <StatusChip status={a.status} />
+      </header>
+      <dl className="ad-meta">
+        {a.date && <div><dt>Dia</dt><dd>{weekdayLong(a.date)}</dd></div>}
+        {a.startMinutes != null && <div><dt>Horário</dt><dd>{`${formatRange(a.startMinutes, a.endMinutes)} · ${formatDuration(a.endMinutes - a.startMinutes)}`}</dd></div>}
+      </dl>
+      {tags.length > 0 && <p className="ad-tags">{tags.map((t) => <span key={t} className="chip status-pending">{t}</span>)}</p>}
+      <section className="ad-sec" aria-label="Descrição">
+        <h3>Descrição</h3>
+        {a.description?.trim()
+          ? <p className="ad-desc">{a.description}</p>
+          : <p className="soft small-text">Sem descrição. Use Editar para adicionar.</p>}
+      </section>
       {a.steps.length > 0 && (
-        <ul className="steps">
-          {a.steps.map((s) => (
-            <li key={s.id}><label className="step"><input type="checkbox" checked={s.done} onChange={() => toggleStep(s)} /><span>{s.text}</span></label></li>
-          ))}
-        </ul>
+        <section className="ad-sec" aria-label="Etapas">
+          <h3>Etapas <span className="soft">{feitas} de {a.steps.length}</span></h3>
+          <div className="ad-barra" aria-hidden="true"><i style={{ width: `${(feitas / a.steps.length) * 100}%` }} /></div>
+          <ul className="ad-steps">
+            {a.steps.map((s) => (
+              <li key={s.id}><label className={`step${s.done ? ' feita' : ''}`}><input type="checkbox" checked={s.done} onChange={() => toggleStep(s)} /><span>{s.text}</span></label></li>
+            ))}
+          </ul>
+        </section>
       )}
+      <div className="ad-registro">
       <fieldset className="plain">
         <legend className="f-label">Como foi?</legend>
         <div className="chips">
@@ -65,10 +99,11 @@ export default function ActivityDialog({ activity: initial, now, onClose, onChan
         </div>
       </fieldset>
       <div className="g2 real">
-        <label className="f">Início real<input type="time" value={real.start} onChange={(e) => setReal({ ...real, start: e.target.value })} /></label>
-        <label className="f">Término real<input type="time" value={real.end} onChange={(e) => setReal({ ...real, end: e.target.value })} /></label>
+        <label className="f">Início<input type="time" value={real.start} onChange={(e) => setReal({ ...real, start: e.target.value })} /></label>
+        <label className="f">Término<input type="time" value={real.end} onChange={(e) => setReal({ ...real, end: e.target.value })} /></label>
       </div>
-      <p className="soft small-text">O horário real é opcional. Sem ele, uma atividade concluída conta o tempo planejado.</p>
+      <p className="soft small-text">Opcional: preencha se fez em outro horário. Sem isso, uma atividade concluída conta o tempo planejado.</p>
+      </div>
       {error && <p className="error" role="alert">{error}</p>}
       {askReorganize && (
         <div className="notice" role="status">

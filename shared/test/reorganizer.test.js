@@ -38,7 +38,7 @@ describe('suggest', () => {
     ]);
   });
 
-  test('Encaixar da Inbox sugere primeiro os horários do exemplo, sem mover', () => {
+  test('sem permissão para mover, sugere primeiro os horários livres do exemplo', () => {
     const item = { id: 'caderno', date: null, startMinutes: null, endMinutes: null, estimatedMinutes: 30, status: 'PENDING', isFixed: false };
     const opts = suggest({ target: item, activities: [target, ...dia(), ...amanha()], now, planning, allowMoves: false });
     expect(opts[0]).toEqual({ kind: 'FREE_SAME_DAY', date: HOJE, start: 1110, end: 1140, moves: [] });

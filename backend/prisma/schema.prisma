@@ -62,6 +62,11 @@ enum ChangeReason {
   MANUAL_EDIT
 }
 
+enum ReviewResult {
+  OK
+  HARD
+}
+
 model User {
   id            String         @id @default(uuid())
   name          String
@@ -77,6 +82,12 @@ model User {
   activities    Activity[]
   changes       ChangeRecord[]
   sessions      Session[]
+  dayNotes      DayNote[]
+  subjects      Subject[]
+  topics        Topic[]
+  reviews       Review[]
+  chains        Chain[]
+  chainLogs     ChainLog[]
 }
 
 model Category {
@@ -115,11 +126,14 @@ model Routine {
   endDate        String?       @db.VarChar(10)
   generatedUntil String?       @db.VarChar(10)
   cancelledFrom  String?       @db.VarChar(10)
+  // Liga os trechos de uma mesma repetição criados por "este e os próximos".
+  seriesId       String?
   createdAt      DateTime      @default(dbgenerated("clock_timestamp()"))
   updatedAt      DateTime?     @updatedAt
   activities     Activity[]
 
   @@index([userId])
+  @@index([userId, seriesId])
 }
 
 model Activity {
@@ -200,4 +214,93 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+// Anotações de um dia: as 3 prioridades do ritual da manhã e o que foi registrado ao fechar o dia.
+model DayNote {
+  id             String    @id @default(uuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date           String    @db.VarChar(10)
+  priorities     String[]
+  intention      String?
+  energy         Int?
+  reflection     String?
+  weekReflection String?
+  createdAt      DateTime  @default(dbgenerated("clock_timestamp()"))
+  updatedAt      DateTime? @updatedAt
+
+  @@unique([userId, date])
+}
+
+// Estudos: matéria, assunto estudado e as revisões espaçadas de cada assunto.
+model Subject {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime  @default(dbgenerated("clock_timestamp()"))
+  updatedAt DateTime? @updatedAt
+  topics    Topic[]
+
+  @@unique([userId, name])
+}
+
+model Topic {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjectId String
+  subject   Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  name      String
+  studiedOn String    @db.VarChar(10)
+  createdAt DateTime  @default(dbgenerated("clock_timestamp()"))
+  updatedAt DateTime? @updatedAt
+  reviews   Review[]
+
+  @@index([userId])
+}
+
+model Review {
+  id        String        @id @default(uuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topicId   String
+  topic     Topic         @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  step      Int
+  dueDate   String        @db.VarChar(10)
+  doneOn    String?       @db.VarChar(10)
+  result    ReviewResult?
+  createdAt DateTime      @default(dbgenerated("clock_timestamp()"))
+  updatedAt DateTime?     @updatedAt
+
+  @@index([userId, dueDate])
+}
+
+// Sequência "quando... então...": uma ação presa a uma repetição que já existe.
+model Chain {
+  id             String     @id @default(uuid())
+  userId         String
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  anchorSeriesId String
+  action         String
+  minutes        Int?
+  createdAt      DateTime   @default(dbgenerated("clock_timestamp()"))
+  updatedAt      DateTime?  @updatedAt
+  logs           ChainLog[]
+
+  @@index([userId])
+}
+
+model ChainLog {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chainId   String
+  chain     Chain     @relation(fields: [chainId], references: [id], onDelete: Cascade)
+  date      String    @db.VarChar(10)
+  createdAt DateTime  @default(dbgenerated("clock_timestamp()"))
+  updatedAt DateTime? @updatedAt
+
+  @@unique([chainId, date])
 }

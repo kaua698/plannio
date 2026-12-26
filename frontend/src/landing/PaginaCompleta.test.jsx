@@ -64,13 +64,12 @@ describe('página inicial', () => {
   test('explica cada área com a tela real e o texto correspondente', async () => {
     abre();
     const lista = await screen.findByRole('tablist', { name: 'Telas do Plannio' });
-    expect(within(lista).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Hoje', 'Planejar', 'Semana', 'Repetições', 'Inbox', 'Progresso', 'Configurações']);
+    expect(within(lista).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Hoje', 'Planejar', 'Semana', 'Repetições', 'Progresso', 'Configurações']);
     expect(screen.getByRole('tabpanel').querySelector('img')).toHaveAttribute('src', '/imagens/demo-hoje.jpg');
-    await userEvent.click(within(lista).getByRole('tab', { name: 'Inbox' }));
+    await userEvent.click(within(lista).getByRole('tab', { name: 'Repetições' }));
     const painel = screen.getByRole('tabpanel');
-    expect(painel.querySelector('img')).toHaveAttribute('src', '/imagens/demo-inbox.jpg');
-    expect(painel).toHaveTextContent('ainda não tem horário');
-    expect(within(lista).getByRole('tab', { name: 'Inbox' })).toHaveAttribute('aria-selected', 'true');
+    expect(painel.querySelector('img')).toHaveAttribute('src', '/imagens/demo-repeticoes.jpg');
+    expect(within(lista).getByRole('tab', { name: 'Repetições' })).toHaveAttribute('aria-selected', 'true');
   });
 
   test('o rodapé leva a privacidade e termos, e essas páginas abrem', async () => {

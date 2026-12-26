@@ -35,8 +35,8 @@ describe('tela Hoje', () => {
     abre();
     const agora = await screen.findByRole('region', { name: 'Agora' });
     expect(await within(agora).findByRole('heading', { name: 'Hora de estudar' })).toBeInTheDocument();
-    expect(within(agora).getByText('01:10')).toBeInTheDocument();
-    expect(within(agora).getByRole('timer', { name: 'Restam 1h10' })).toBeInTheDocument();
+    expect(within(agora).getByText('faltam 1h10')).toBeInTheDocument();
+    expect(within(agora).queryByRole('timer')).not.toBeInTheDocument();
     expect(within(agora).getByText('Revisar a aula de hoje')).toBeInTheDocument();
     expect(within(agora).getByRole('button', { name: 'Preciso reorganizar' })).toBeInTheDocument();
   });
@@ -81,9 +81,9 @@ describe('tela Hoje', () => {
     await exemplo();
     abre();
     const agora = await screen.findByRole('region', { name: 'Agora' });
-    expect(await within(agora).findByText('01:10')).toBeInTheDocument();
+    expect(await within(agora).findByText('faltam 1h10')).toBeInTheDocument();
     await act(async () => { vi.advanceTimersByTime(60_000); });
-    expect(await within(agora).findByText('01:09')).toBeInTheDocument();
+    expect(await within(agora).findByText('faltam 1h09')).toBeInTheDocument();
     await act(async () => { vi.setSystemTime(new Date(2026, 10, 4, 23, 59, 30)); vi.advanceTimersByTime(60_000); });
     expect(await screen.findByRole('heading', { level: 1, name: '5 de novembro' })).toBeInTheDocument();
   });

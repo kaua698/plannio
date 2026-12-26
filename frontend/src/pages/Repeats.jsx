@@ -5,8 +5,11 @@ import { useNow, notifyChanged } from '../lib/useNow.js';
 import { categoryStyle } from '../lib/categories.js';
 import { formatMinutes, formatRange, parseTime } from '../lib/time.js';
 import { ruleText, WEEKDAY_SHORT } from '../lib/rules.js';
+import { Skeleton, Bone } from '../components/Skeleton.jsx';
 
-const active = (r, today) => (!r.cancelledFrom || r.cancelledFrom > today) && (!r.endDate || r.endDate >= today);
+// Ainda tem dias pela frente: não foi parada antes de hoje nem desde o próprio começo.
+const active = (r, today) => (!r.cancelledFrom || (r.cancelledFrom > today && r.cancelledFrom > r.startDate))
+  && (!r.endDate || r.endDate >= today);
 
 function useModal() {
   const ref = useRef(null);
@@ -23,6 +26,11 @@ function EditDialog({ routine, now, onClose, onSaved }) {
   });
   const [error, setError] = useState('');
   const [overlap, setOverlap] = useState(false);
+  const [excluindo, setExcluindo] = useState(false);
+  const excluir = async () => {
+    const fromDate = routine.startDate > now.date ? routine.startDate : now.date;
+    try { await api(`/routines/${routine.id}/cancel`, { method: 'POST', body: { fromDate, now } }); onSaved(); } catch (e) { setError(e.message); }
+  };
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
   const save = async (allowOverlap = false) => {
     try {
@@ -64,8 +72,17 @@ function EditDialog({ routine, now, onClose, onSaved }) {
       </fieldset>
       <label className="f">A partir de<input type="date" min={now.date} value={f.fromDate} onChange={set('fromDate')} /></label>
       {error && <p className="error" role="alert">{error}</p>}
+      {excluindo && (
+        <div className="notice perigo-aviso" role="alert">
+          <p>Excluir {routine.name}? Ela some dos dias a partir de hoje. O que você já marcou fica no histórico.</p>
+          <div className="row-gap">
+            <button type="button" className="ghost small" onClick={() => setExcluindo(false)}>Não excluir</button>
+            <button type="button" className="btn small perigo-btn" onClick={excluir}>Sim, excluir</button>
+          </div>
+        </div>
+      )}
       <div className="foot">
-        <span />
+        <button type="button" className="ghost perigo-link" onClick={() => setExcluindo(true)} disabled={excluindo}>Excluir repetição</button>
         <div className="row-gap">
           <button type="button" className="ghost" onClick={onClose}>Cancelar</button>
           {overlap && <button type="button" className="ghost" onClick={() => save(true)}>Manter assim</button>}
@@ -94,31 +111,100 @@ function StopDialog({ routine, now, onClose, onSaved }) {
   );
 }
 
+const PERIODOS = [['Manhã', 0, 720], ['Tarde', 720, 1080], ['Noite', 1080, 1441]];
+
+// Sequências "quando... então...": uma ação nova presa a uma repetição que você já cumpre.
+function Sequencias({ rotinas, hoje }) {
+  const [lista, setLista] = useState(null);
+  const [f, setF] = useState({ anchorSeriesId: '', action: '', minutes: '' });
+  const [erro, setErro] = useState('');
+  const carregar = useCallback(() => api('/chains', { query: { today: hoje } }).then(setLista).catch((e) => setErro(e.message)), [hoje]);
+  useEffect(() => { carregar(); }, [carregar]);
+  const criar = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/chains', { method: 'POST', body: { anchorSeriesId: f.anchorSeriesId, action: f.action, minutes: f.minutes ? Number(f.minutes) : null } });
+      setF({ anchorSeriesId: '', action: '', minutes: '' });
+      setErro('');
+      carregar();
+    } catch (err) { setErro(Object.values(err.fields || {})[0] || err.message); }
+  };
+  const apagar = async (c) => {
+    setLista((l) => l.filter((x) => x.id !== c.id));
+    try { await api(`/chains/${c.id}`, { method: 'DELETE' }); } catch (e) { setErro(e.message); carregar(); }
+  };
+  return (
+    <section className="card sequencias" aria-label="Sequências">
+      <div className="card-head"><h2>Sequências: quando… então…</h2><span className="soft small-text">Prenda um hábito novo a um que você já tem.</span></div>
+      <ul className="plain-list">
+        {(lista || []).map((c) => (
+          <li key={c.id} aria-label={`Depois de ${c.anchor}: ${c.action}`}>
+            <span className="seq-frase"><span className="seq-ancora">Quando acabar {c.anchor}</span><span aria-hidden="true">→</span><span className="seq-acao">{c.action}{c.minutes ? ` · ${c.minutes} min` : ''}</span></span>
+            <span className="seq-dias" role="img" aria-label={`Feita em ${c.last10.filter(Boolean).length} dos últimos 10 dias`}>{c.last10.map((d, i) => <i key={i} className={d ? 'on' : ''} />)}</span>
+            <button type="button" className="link-btn" onClick={() => apagar(c)}>Excluir</button>
+          </li>
+        ))}
+      </ul>
+      {lista && lista.length === 0 && <p className="soft small-text">Exemplo: quando acabar o Almoço, então 20 min de flashcards.</p>}
+      <form className="seq-form" onSubmit={criar}>
+        <label className="f">Quando acabar
+          <select value={f.anchorSeriesId} onChange={(e) => setF({ ...f, anchorSeriesId: e.target.value })}>
+            <option value="">Escolha uma repetição</option>
+            {rotinas.map((r) => <option key={r.seriesId} value={r.seriesId}>{r.name}</option>)}
+          </select>
+        </label>
+        <label className="f">Então eu vou<input maxLength={120} value={f.action} onChange={(e) => setF({ ...f, action: e.target.value })} placeholder="20 min de flashcards" /></label>
+        <label className="f">Minutos (opcional)<input type="number" min="1" max="240" value={f.minutes} onChange={(e) => setF({ ...f, minutes: e.target.value })} /></label>
+        <button type="submit" className="btn small">Criar sequência</button>
+      </form>
+      {erro && <p className="error" role="alert">{erro}</p>}
+    </section>
+  );
+}
+
 export default function Repeats() {
   const now = useNow();
   const [routines, setRoutines] = useState([]);
   const [categories, setCategories] = useState([]);
   const [dialog, setDialog] = useState(null);
   const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const [r, c] = await Promise.all([api('/routines'), api('/categories')]);
       setRoutines(r);
       setCategories(c);
+      setLoaded(true);
     } catch (e) { setError(e.message); }
   }, []);
   useEffect(() => { load(); }, [load]);
 
   const done = () => { setDialog(null); notifyChanged(); load(); };
-  const list = routines.filter((r) => active(r, now.date));
+  // Uma linha por repetição: entre os trechos ainda valendo, o que cobre hoje ou o próximo a começar.
+  const vistos = new Set();
+  const list = [...routines].filter((r) => active(r, now.date)).sort((a, b) => (a.startDate < b.startDate ? -1 : 1))
+    .filter((r) => !vistos.has(r.seriesId) && vistos.add(r.seriesId))
+    .sort((a, b) => a.startMinutes - b.startMinutes);
   return (
     <section>
       <div className="head"><div><small>Ações que se repetem sozinhas</small><h1>Repetições</h1></div></div>
       {error && <p className="error" role="alert">{error}</p>}
-      {list.length === 0 && <div className="card"><p className="soft">Nenhuma ação se repete ainda. Em Planejar, escolha “Repetir esta ação” ao salvar.</p></div>}
+      {!loaded && !error && (
+        <Skeleton label="Carregando as repetições" className="skel-cards">
+          {[0, 1, 2].map((i) => <div key={i} className="card repeat"><span className="skel-block" style={{ border: 0, padding: 0 }}><Bone w="55%" h={13} /><Bone w="35%" h={10} /></span><span className="skel-block" style={{ border: 0, padding: 0 }}><Bone w="70%" h={13} /><Bone w="40%" h={10} /></span><Bone w={150} h={30} r={4} /></div>)}
+        </Skeleton>
+      )}
+      {loaded && list.length === 0 && <div className="card"><p className="soft">Nenhuma ação se repete ainda. Em Planejar, escolha “Repetir esta ação” ao salvar.</p></div>}
+      {loaded && <Sequencias rotinas={list} hoje={now.date} />}
+      {PERIODOS.map(([periodo, de, ate]) => {
+        const doPeriodo = list.filter((r) => r.startMinutes >= de && r.startMinutes < ate);
+        if (!doPeriodo.length) return null;
+        return (
+      <section key={periodo} className="periodo" aria-label={periodo}>
+      <h2 className="periodo-titulo">{periodo} <span className="soft small-text">{doPeriodo.length} {doPeriodo.length === 1 ? 'ação' : 'ações'}</span></h2>
       <div className="grid repeats">
-        {list.map((r) => {
+        {doPeriodo.map((r) => {
           const cat = categories.find((c) => c.id === r.categoryId);
           return (
             <article key={r.id} className="card repeat" aria-label={r.name}>
@@ -135,6 +221,9 @@ export default function Repeats() {
           );
         })}
       </div>
+      </section>
+        );
+      })}
       {dialog?.type === 'edit' && <EditDialog routine={dialog.routine} now={now} onClose={() => setDialog(null)} onSaved={done} />}
       {dialog?.type === 'stop' && <StopDialog routine={dialog.routine} now={now} onClose={() => setDialog(null)} onSaved={done} />}
     </section>

@@ -1,5 +1,5 @@
 // Store em memória com a mesma interface que o store do Prisma terá na fase 3.
-const TABLES = ['users', 'categories', 'routines', 'activities', 'steps', 'changes', 'sessions'];
+const TABLES = ['users', 'categories', 'routines', 'activities', 'steps', 'changes', 'sessions', 'dayNotes', 'subjects', 'topics', 'reviews', 'chains', 'chainLogs'];
 
 const empty = () => Object.fromEntries(TABLES.map((t) => [t, []]));
 const clone = (v) => structuredClone(v);

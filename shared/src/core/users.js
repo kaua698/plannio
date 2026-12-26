@@ -3,7 +3,7 @@ import { insertDefaultCategories } from './categories.js';
 import { LIMITS, isMinute, tooLong } from './validate.js';
 
 const THEMES = ['LIGHT', 'DARK'];
-const USER_TABLES = ['categories', 'routines', 'changes', 'sessions'];
+const USER_TABLES = ['chainLogs', 'chains', 'reviews', 'topics', 'subjects', 'dayNotes', 'categories', 'routines', 'changes', 'sessions'];
 
 export const normalizeEmail = (email) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
 const invalidCredentials = () => new AppError(401, 'INVALID_CREDENTIALS', 'E-mail ou senha incorretos.');

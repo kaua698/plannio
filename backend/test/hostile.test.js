@@ -65,14 +65,23 @@ describe('uma conta não alcança os dados de outra', () => {
     const categoria = (await ana.get('/api/categories')).body[0];
     const atividade = (await ana.post('/api/activities').send({ name: 'Particular', date: now.date, startMinutes: 600, endMinutes: 660, steps: [{ title: 'Passo' }], now })).body;
     const rotina = (await ana.post('/api/routines').send({ name: 'Acordar', startMinutes: 390, endMinutes: 420, frequency: 'WEEKDAYS', startDate: now.date, now })).body;
-    const inbox = (await ana.post('/api/activities').send({ name: 'Ler', estimatedMinutes: 30, date: now.date, startMinutes: 700, endMinutes: 730, now })).body;
-    await ana.post(`/api/activities/${inbox.id}/inbox`).send({ now });
+    const movida = (await ana.post('/api/activities').send({ name: 'Ler', date: now.date, startMinutes: 700, endMinutes: 730, now })).body;
+    await ana.patch(`/api/activities/${movida.id}`).send({ startMinutes: 740, endMinutes: 770, now });
     const historico = (await ana.get('/api/history')).body.items[0];
     expect(historico).toBeTruthy();
 
-    const IDS = { '/categories': categoria.id, '/activities': atividade.id, '/inbox': inbox.id, '/routines': rotina.id, '/history': historico.id };
+    const materia = (await ana.post('/api/subjects').send({ name: 'Física' })).body;
+    await ana.post('/api/topics').send({ subjectId: materia.id, name: 'Particular', studiedOn: '2026-11-03' });
+    const revisao = (await ana.get('/api/studies').query({ today: now.date })).body.due[0];
+    const sequencia = (await ana.post('/api/chains').send({ anchorSeriesId: rotina.seriesId, action: 'Particular' })).body;
+    await ana.patch(`/api/days/${now.date}/note`).send({ priorities: [atividade.id], intention: 'Particular' });
+
+    const IDS = {
+      '/categories': categoria.id, '/activities': atividade.id, '/routines': rotina.id, '/history': historico.id,
+      '/subjects': materia.id, '/reviews': revisao.id, '/chains': sequencia.id,
+    };
     const rotas = API_ROUTES.filter((r) => r.path.includes(':id'));
-    expect(rotas.length).toBeGreaterThanOrEqual(14);
+    expect(rotas.length).toBeGreaterThanOrEqual(17);
 
     for (const r of rotas) {
       const base = Object.keys(IDS).find((k) => r.path.startsWith(k));
@@ -86,5 +95,11 @@ describe('uma conta não alcança os dados de outra', () => {
     expect((await ana.get(`/api/activities/${atividade.id}`)).body.name).toBe('Particular');
     expect((await ana.get(`/api/routines/${rotina.id}`)).body.name).toBe('Acordar');
     expect((await ana.get('/api/categories')).body.map((c) => c.name)).toContain(categoria.name);
+    expect((await ana.get('/api/studies').query({ today: now.date })).body.due).toHaveLength(1);
+    expect((await ana.get('/api/chains').query({ today: now.date })).body.map((c) => c.action)).toEqual(['Particular']);
+    // Anotações do dia, estudos e sequências são sempre da pessoa da sessão: a Bia não vê as da Ana.
+    expect((await bia.get(`/api/days/${now.date}/note`)).body).toMatchObject({ priorities: [], intention: null });
+    expect((await bia.get('/api/studies').query({ today: now.date })).body.due).toEqual([]);
+    expect((await bia.get('/api/chains').query({ today: now.date })).body).toEqual([]);
   });
 });

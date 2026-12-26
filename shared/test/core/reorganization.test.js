@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { createMemoryStore } from '../../src/core/memoryStore.js';
-import { createActivity, listInbox, setStatus, updateActivity } from '../../src/core/activities.js';
-import { createRoutine, sendToInbox } from '../../src/core/routines.js';
-import { applyOption, getSuggestions, inboxSuggestions, scheduleInbox } from '../../src/core/reorganization.js';
+import { createActivity, setStatus, updateActivity } from '../../src/core/activities.js';
+import { createRoutine } from '../../src/core/routines.js';
+import { applyOption, getSuggestions } from '../../src/core/reorganization.js';
 import { getStreak } from '../../src/core/streakQuery.js';
 import { getProgress } from '../../src/core/progressQuery.js';
 import { deleteHistory, listHistory } from '../../src/core/history.js';
@@ -84,10 +84,9 @@ describe('sugestões e confirmação', () => {
     expect(r.options[0].date).toBe('2026-11-05');
   });
 
-  test('fixa, concluída e item da Inbox respondem NOT_REORGANIZABLE', async () => {
+  test('fixa e concluída respondem NOT_REORGANIZABLE', async () => {
     await setStatus(store, U, ids.jantar, { status: 'DONE' });
-    const inbox = await createActivity(store, U, { name: 'Caderno' }, now);
-    for (const id of [ids.academia, ids.jantar, inbox.id]) {
+    for (const id of [ids.academia, ids.jantar]) {
       expect((await erro(getSuggestions(store, U, id, { now }))).code).toBe('NOT_REORGANIZABLE');
     }
   });
@@ -115,21 +114,6 @@ describe('sugestões e confirmação', () => {
   });
 });
 
-describe('encaixe da Inbox', () => {
-  test('sugere sem mover e, ao agendar, tira da Inbox (CA13)', async () => {
-    for (const [n, s, e] of [['Acordar', 390, 420], ['Café', 420, 450], ['Ida', 450, 480], ['Faculdade', 480, 720], ['Almoço', 720, 780]]) {
-      await cria(n, '2026-11-05', s, e);
-    }
-    const item = await createActivity(store, U, { name: 'Comprar caderno' }, now);
-    const { options } = await inboxSuggestions(store, U, item.id, { now });
-    expect(options.slice(0, 2).map((o) => [o.date, o.start, o.end])).toEqual([[HOJE, 1110, 1140], ['2026-11-05', 780, 810]]);
-    expect(options.every((o) => o.moves.length === 0)).toBe(true);
-    const ag = await scheduleInbox(store, U, item.id, { date: HOJE, startMinutes: 1110, endMinutes: 1140, now });
-    expect(ag).toMatchObject({ date: HOJE, startMinutes: 1110, status: 'PENDING' });
-    expect(await listInbox(store, U)).toEqual([]);
-  });
-});
-
 describe('ofensiva pelo núcleo', () => {
   const marca = async (date, status = 'DONE') => {
     for (const a of (await tabela('activities')).filter((x) => x.date === date)) await setStatus(store, U, a.id, { status });
@@ -140,13 +124,13 @@ describe('ofensiva pelo núcleo', () => {
   });
 
   test('dias passados cumpridos e hoje em andamento', async () => {
-    expect(await getStreak(store, U, { today: HOJE })).toEqual({ current: 2, best: 2, today: { total: 6, done: 0 } });
+    expect(await getStreak(store, U, { today: HOJE })).toEqual({ current: 2, best: 2, shields: 0, shielded: [], today: { total: 6, done: 0 } });
   });
-  test('mover uma atividade para outro dia ou para a Inbox tira ela do dia original', async () => {
+  test('mover uma atividade para outro dia tira ela do dia original', async () => {
     const extra = await cria('Extra', '2026-11-03', 700, 730, { allowOverlap: true });
     await store.transaction((tx) => tx.activities.update(extra.id, { status: 'PENDING' }));
     expect((await getStreak(store, U, { today: HOJE })).current).toBe(0);
-    await sendToInbox(store, U, extra.id, now);
+    await updateActivity(store, U, extra.id, { date: HOJE, startMinutes: 1400, endMinutes: 1420, allowOverlap: true }, now);
     expect((await getStreak(store, U, { today: HOJE })).current).toBe(2);
   });
   test('ocorrência pulada não conta, e marcar um dia passado recalcula', async () => {

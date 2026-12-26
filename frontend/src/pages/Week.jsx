@@ -3,13 +3,15 @@ import { Link } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { useNow, notifyChanged } from '../lib/useNow.js';
 import { addDays, mondayOf, rangeLabel } from '../lib/dates.js';
-import WeekGrid from '../components/WeekGrid.jsx';
+import WeekDays from '../components/WeekDays.jsx';
+import { Skeleton, Bone } from '../components/Skeleton.jsx';
 import { DIALOGS } from '../components/dialogs.js';
 
 export default function Week() {
   const now = useNow();
   const [weekStart, setWeekStart] = useState(mondayOf(now.date));
   const [acts, setActs] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [byDay, setByDay] = useState([]);
   const [error, setError] = useState('');
   const [dialog, setDialog] = useState(null);
@@ -24,6 +26,7 @@ export default function Week() {
       setActs(a);
       setByDay(p.byDay);
       setError('');
+      setLoaded(true);
     } catch (e) { setError(e.message); }
   }, [weekStart, now.date]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -41,13 +44,25 @@ export default function Week() {
         <div className="row-gap">
           <button type="button" className="ghost" onClick={() => setWeekStart(addDays(weekStart, -7))}>Anterior</button>
           <button type="button" className="ghost" onClick={() => setWeekStart(addDays(weekStart, 7))}>Próxima</button>
+          <Link className="ghost" to="/revisao-semana">Revisar a semana</Link>
           <Link className="btn" to="/planejar">Planejar um dia</Link>
         </div>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       <section className="card week-card" aria-label="Semana">
-        <WeekGrid weekStart={weekStart} activities={acts} byDay={byDay} today={now.date}
+        <WeekDays weekStart={weekStart} activities={acts} byDay={byDay} today={now.date}
           onOpen={(a) => DIALOGS.activity && setDialog({ type: 'activity', activity: a })} />
+        {!loaded && (
+          <Skeleton label="Carregando a semana" className="skel-semana">
+            {[0, 1, 2].flatMap((l) => [<span key={`h${l}`} className="skel skel-hora" />, ...[0, 1, 2, 3, 4, 5, 6].map((d) => <Bone key={`${l}-${d}`} h={52} r={4} />)])}
+          </Skeleton>
+        )}
+        {loaded && !acts.some((a) => a.startMinutes != null) && (
+          <div className="vazio week-vazio">
+            <b>Nenhuma atividade nesta semana</b>
+            <p>O que você planejar aparece aqui, no dia escolhido.</p>
+          </div>
+        )}
       </section>
       {Dialog && <Dialog {...dialog} date={now.date} now={now} onClose={() => setDialog(null)} onChanged={notifyChanged} />}
     </section>

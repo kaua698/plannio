@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { createMemoryStore } from '../../src/core/memoryStore.js';
-import { createActivity, deleteActivity, listActivities, listInbox, updateActivity } from '../../src/core/activities.js';
-import { cancelRoutine, createRoutine, ensureOccurrences, listRoutines, sendToInbox, updateRoutine } from '../../src/core/routines.js';
+import { createActivity, deleteActivity, listActivities, setStatus, updateActivity } from '../../src/core/activities.js';
+import { listHistory } from '../../src/core/history.js';
+import { cancelRoutine, createRoutine, ensureOccurrences, listRoutines, updateRoutine } from '../../src/core/routines.js';
 
 const now = { date: '2026-11-02', minutes: 480 };
 const U = 'u1';
@@ -32,8 +33,93 @@ describe('repetições', () => {
     await uteis();
     expect((await semana()).map((a) => a.date)).toEqual(['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06']);
   });
-  test('não pode começar antes de hoje', async () => {
-    expect((await erro(uteis({ startDate: '2026-11-01' }))).code).toBe('VALIDATION_ERROR');
+  test('pode começar em um dia passado; os dias que já passaram entram como concluídos', async () => {
+    const quinta = { date: '2026-11-05', minutes: 600 };
+    await createRoutine(store, U, { name: 'Acordar', startMinutes: 390, endMinutes: 420, frequency: 'WEEKDAYS', startDate: '2026-11-02' }, quinta);
+    expect((await semana()).map((a) => [a.date, a.status])).toEqual([
+      ['2026-11-02', 'DONE'], ['2026-11-03', 'DONE'], ['2026-11-04', 'DONE'], ['2026-11-05', 'PENDING'], ['2026-11-06', 'PENDING'],
+    ]);
+  });
+  test('criada num dia que não está entre os escolhidos, continua nesse dia e segue nos dias escolhidos', async () => {
+    const r = await createRoutine(store, U, { name: 'Porto', startMinutes: 750, endMinutes: 780, frequency: 'SPECIFIC_DAYS', weekdays: [1, 2], startDate: '2026-11-04' }, now);
+    expect(await dias('2026-11-02', '2026-11-10')).toEqual([['2026-11-04', 'Porto', 750], ['2026-11-09', 'Porto', 750], ['2026-11-10', 'Porto', 750]]);
+    const quarta = (await semana()).find((a) => a.date === '2026-11-04');
+    expect(quarta).toMatchObject({ routineId: r.id, occurrenceDate: '2026-11-04', status: 'PENDING' });
+  });
+  test('esse dia extra no passado entra como concluído e conta na sobreposição', async () => {
+    const sexta = { date: '2026-11-06', minutes: 600 };
+    await createRoutine(store, U, { name: 'Porto', startMinutes: 750, endMinutes: 780, frequency: 'SPECIFIC_DAYS', weekdays: [1], startDate: '2026-11-04' }, sexta);
+    expect((await semana()).map((a) => [a.date, a.status])).toEqual([['2026-11-04', 'DONE']]);
+    await createActivity(store, U, { name: 'Almoço', date: '2026-11-07', startMinutes: 740, endMinutes: 800 }, sexta);
+    const e = await erro(createRoutine(store, U, { name: 'Curso', startMinutes: 750, endMinutes: 780, frequency: 'SPECIFIC_DAYS', weekdays: [1], startDate: '2026-11-07' }, sexta));
+    expect(e.code).toBe('OVERLAP');
+  });
+  test('salvar este e os próximos em um dia passado muda ele e os seguintes, sem mexer no status', async () => {
+    await uteis();
+    const terca = (await semana()).find((a) => a.date === '2026-11-03');
+    await setStatus(store, U, terca.id, { status: 'DONE' });
+    const quinta = { date: '2026-11-05', minutes: 600 };
+    await updateActivity(store, U, terca.id, { name: 'Acordar cedo', scope: 'future' }, quinta);
+    const lista = await semana();
+    expect(lista.map((a) => [a.date, a.name, a.status])).toEqual([
+      ['2026-11-02', 'Acordar', 'PENDING'], ['2026-11-03', 'Acordar cedo', 'DONE'], ['2026-11-04', 'Acordar cedo', 'PENDING'],
+      ['2026-11-05', 'Acordar cedo', 'PENDING'], ['2026-11-06', 'Acordar cedo', 'PENDING'],
+    ]);
+  });
+  describe('repetição que já teve uma mudança em "este e os próximos"', () => {
+    const doisTrechos = async () => {
+      const r = await uteis();
+      const sexta = (await semana()).find((a) => a.date === '2026-11-06');
+      await updateActivity(store, U, sexta.id, { startMinutes: 420, endMinutes: 450, scope: 'future' }, now);
+      return r;
+    };
+    const naTerca = async () => (await semana()).find((a) => a.date === '2026-11-03');
+
+    test('excluir este e os próximos antes da mudança apaga também os dias depois dela', async () => {
+      await doisTrechos();
+      await deleteActivity(store, U, (await naTerca()).id, { scope: 'future' }, now);
+      await store.transaction((tx) => ensureOccurrences(tx, U, '2026-11-30'));
+      expect((await semana('2026-11-02', '2026-11-20')).map((a) => a.date)).toEqual(['2026-11-02']);
+    });
+
+    test('editar a descrição antes da mudança alcança os dias depois dela e mantém o horário de cada trecho', async () => {
+      await doisTrechos();
+      await updateActivity(store, U, (await naTerca()).id, { description: 'nova', scope: 'future' }, now);
+      const lista = await semana('2026-11-02', '2026-11-13');
+      expect(lista.map((a) => [a.date, a.description, a.startMinutes])).toEqual([
+        ['2026-11-02', null, 390], ['2026-11-03', 'nova', 390], ['2026-11-04', 'nova', 390], ['2026-11-05', 'nova', 390],
+        ['2026-11-06', 'nova', 420], ['2026-11-09', 'nova', 420], ['2026-11-10', 'nova', 420], ['2026-11-11', 'nova', 420],
+        ['2026-11-12', 'nova', 420], ['2026-11-13', 'nova', 420],
+      ]);
+    });
+
+    test('trocar os dias antes da mudança substitui também os dias depois dela', async () => {
+      const r = await doisTrechos();
+      await updateRoutine(store, U, r.id, { fromDate: '2026-11-03', frequency: 'SPECIFIC_DAYS', weekdays: [2], now }, now);
+      expect((await semana('2026-11-02', '2026-11-20')).map((a) => a.date)).toEqual(['2026-11-02', '2026-11-03', '2026-11-10', '2026-11-17']);
+    });
+
+    test('parar de repetir antes da mudança encerra também os dias depois dela', async () => {
+      const r = await doisTrechos();
+      await cancelRoutine(store, U, r.id, { fromDate: '2026-11-04' }, now);
+      expect((await semana('2026-11-02', '2026-11-20')).map((a) => a.date)).toEqual(['2026-11-02', '2026-11-03']);
+    });
+
+    test('a tela de Repetições continua mostrando uma repetição só', async () => {
+      await doisTrechos();
+      await updateActivity(store, U, (await naTerca()).id, { description: 'nova', scope: 'future' }, now);
+      const ativas = (await listRoutines(store, U)).filter((r) => !r.cancelledFrom || r.cancelledFrom > now.date).filter((r) => !r.endDate || r.endDate >= now.date);
+      expect(new Set(ativas.map((r) => r.seriesId)).size).toBe(1);
+    });
+  });
+
+  test('excluir este e os próximos apaga também o próprio dia, mesmo já concluído', async () => {
+    await uteis();
+    const quarta = (await semana()).find((a) => a.date === '2026-11-04');
+    await setStatus(store, U, quarta.id, { status: 'DONE' });
+    await deleteActivity(store, U, quarta.id, { scope: 'future' }, { date: '2026-11-04', minutes: 600 });
+    await store.transaction((tx) => ensureOccurrences(tx, U, '2026-11-30'));
+    expect((await semana('2026-11-02', '2026-11-13')).map((a) => a.date)).toEqual(['2026-11-02', '2026-11-03']);
   });
   test('alterar só este dia marca CHANGED e não muda os outros; sem scope é recusado', async () => {
     await uteis();
@@ -78,14 +164,6 @@ describe('repetições', () => {
     await cancelRoutine(store, U, r.id, { fromDate: '2026-11-04' }, now);
     expect((await semana('2026-11-02', '2026-11-20')).map((a) => a.date)).toEqual(['2026-11-02', '2026-11-03', '2026-11-05']);
   });
-  test('enviar à Inbox vira DETACHED, aparece na Inbox e não é recriada', async () => {
-    await uteis();
-    const quinta = (await semana()).find((a) => a.date === '2026-11-05');
-    const r = await sendToInbox(store, U, quinta.id, now);
-    expect(r).toMatchObject({ date: null, exceptionKind: 'DETACHED', estimatedMinutes: 30 });
-    expect((await listInbox(store, U)).map((a) => a.id)).toEqual([quinta.id]);
-    expect((await semana()).map((a) => a.date)).not.toContain('2026-11-05');
-  });
   test('transformar uma atividade avulsa na primeira ocorrência, sem duplicar o dia', async () => {
     const a = await createActivity(store, U, { name: 'Estudar', date: '2026-11-05', startMinutes: 840, endMinutes: 930 }, now);
     const r = await createRoutine(store, U, { fromActivityId: a.id, frequency: 'DAILY' }, now);
@@ -109,5 +187,37 @@ describe('repetições', () => {
   test('lista as repetições com a regra', async () => {
     await uteis();
     expect((await listRoutines(store, U)).map((r) => [r.name, r.frequency])).toEqual([['Acordar', 'WEEKDAYS']]);
+  });
+});
+
+describe('histórico de repetições', () => {
+  const hist = async () => (await listHistory(store, U)).items.map((c) => [c.activityName, c.fromDate, c.fromStart, c.toDate, c.toStart]);
+  const dia = async (d) => (await semana(d, d))[0];
+
+  test('mudar o horário com este e os próximos registra o dia editado', async () => {
+    await uteis();
+    await updateActivity(store, U, (await dia('2026-11-04')).id, { startMinutes: 420, endMinutes: 450, scope: 'future' }, now);
+    expect(await hist()).toEqual([['Acordar', '2026-11-04', 390, '2026-11-04', 420]]);
+  });
+
+  test('editar a repetição pela tela Repetições registra o primeiro dia que muda', async () => {
+    const r = await uteis();
+    await updateRoutine(store, U, r.id, { startMinutes: 420, endMinutes: 450, fromDate: '2026-11-04' }, now);
+    expect(await hist()).toEqual([['Acordar', '2026-11-04', 390, '2026-11-04', 420]]);
+  });
+
+  test('mudar só o nome não cria registro de horário', async () => {
+    await uteis();
+    await updateActivity(store, U, (await dia('2026-11-04')).id, { name: 'Levantar', scope: 'future' }, now);
+    expect(await hist()).toEqual([]);
+  });
+
+  test('o registro não some quando outra edição refaz os dias seguintes', async () => {
+    await uteis();
+    await updateActivity(store, U, (await dia('2026-11-05')).id, { startMinutes: 420, endMinutes: 450, scope: 'future' }, now);
+    await updateActivity(store, U, (await dia('2026-11-03')).id, { name: 'Levantar', scope: 'future' }, now);
+    expect(await hist()).toEqual([['Acordar', '2026-11-05', 390, '2026-11-05', 420]]);
+    const quinta = await dia('2026-11-05');
+    expect((await listHistory(store, U)).items[0].activityId).toBe(quinta.id);
   });
 });

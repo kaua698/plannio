@@ -14,7 +14,9 @@ vi.mock('../services/api.js', async (original) => ({
     if (path === '/activities') return Promise.resolve([{ id: 'a', name: 'Ler', startMinutes: 400, endMinutes: 430, status: 'PENDING', steps: [], createdAt: '1' }]);
     if (path === '/streak') return Promise.resolve({ current: 0, best: 0, today: { total: 1, done: 0 } });
     if (path === '/progress') return Promise.resolve({ byCategory: [], byDay: [] });
-    if (path === '/inbox') return Promise.resolve([]);
+    if (path.endsWith('/note')) return Promise.resolve({ priorities: [], intention: null });
+    if (path === '/studies') return Promise.resolve({ subjects: [], due: [], upcoming: [] });
+    if (path === '/chains') return Promise.resolve([]);
     if (opts.method === 'POST') return estado.salvar();
     return Promise.resolve(null);
   },

@@ -3,7 +3,7 @@ import { createMemoryStore } from '../../src/core/memoryStore.js';
 import { AppError } from '../../src/core/errors.js';
 import { createCategory, insertDefaultCategories, deleteCategory, listCategories, updateCategory } from '../../src/core/categories.js';
 import {
-  copyDay, createActivity, deleteActivity, getActivity, listActivities, listInbox, setStatus, setStep, updateActivity,
+  copyDay, createActivity, deleteActivity, getActivity, listActivities, setStatus, setStep, updateActivity,
 } from '../../src/core/activities.js';
 
 const now = { date: '2026-11-04', minutes: 860 };
@@ -71,11 +71,12 @@ describe('atividades', () => {
   test('data sem horário é recusada', async () => {
     expect((await erro(nova({ startMinutes: null, endMinutes: null }))).code).toBe('VALIDATION_ERROR');
   });
-  test('sem data vai para a Inbox, com 30 min estimados e flexível', async () => {
-    const a = await createActivity(store, U, { name: 'Comprar caderno', isFixed: true }, now);
-    expect(a).toMatchObject({ date: null, estimatedMinutes: 30, isFixed: false });
-    expect((await listInbox(store, U)).map((x) => x.id)).toEqual([a.id]);
-    expect(await listActivities(store, U, { from: '2026-11-01', to: '2026-11-30', nowDate: now.date })).toEqual([]);
+  test('sem dia e horário é recusada: toda atividade aparece em algum dia', async () => {
+    const e = await erro(createActivity(store, U, { name: 'Comprar caderno' }, now));
+    expect(e.fields.date).toBe('Escolha o dia, o início e o término.');
+    const a = await nova();
+    expect((await erro(updateActivity(store, U, a.id, { date: null, startMinutes: null, endMinutes: null }, now))).fields.date).toBe('Escolha o dia, o início e o término.');
+    expect(await listActivities(store, U, { from: '2026-11-01', to: '2026-11-30', nowDate: now.date })).toHaveLength(1);
   });
   test('dia passado nasce DONE; hoje e futuro nascem PENDING', async () => {
     expect((await nova({ date: '2026-11-03' })).status).toBe('DONE');
@@ -144,5 +145,36 @@ describe('copiar dia', () => {
   });
   test('destino no passado é recusado', async () => {
     expect((await erro(copyDay(store, U, '2026-11-03', { fromDate: '2026-11-02' }, now))).code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('consultas por lista (sem N+1)', () => {
+  // Conta as chamadas ao banco feitas dentro de uma operação.
+  const contando = async (fn) => {
+    let n = 0;
+    const real = store.transaction.bind(store);
+    const s = { ...store, transaction: (f) => real((tx) => f(Object.fromEntries(Object.entries(tx).map(([t, tab]) => [t,
+      Object.fromEntries(Object.entries(tab).map(([m, g]) => [m, (...a) => { n += 1; return g(...a); }]))])))) };
+    const r = await fn(s);
+    return { r, n };
+  };
+  let feitas = 0;
+  const cria = async (qtd, extra = {}) => {
+    const [cat] = await listCategories(store, U);
+    for (let i = 0; i < qtd; i += 1, feitas += 1) {
+      await createActivity(store, U, { name: `A${feitas}`, date: '2026-11-05', startMinutes: 400 + feitas * 10, endMinutes: 405 + feitas * 10, categoryId: cat.id, steps: ['x', 'y'], ...extra }, now);
+    }
+  };
+  beforeEach(async () => { feitas = 0; await store.transaction((tx) => insertDefaultCategories(tx, U)); });
+
+  test('listar atividades faz o mesmo número de consultas com 2 ou 20 itens, e mantém etapas e categoria', async () => {
+    await cria(2);
+    const pequeno = await contando((s) => listActivities(s, U, { from: '2026-11-05', to: '2026-11-05', nowDate: now.date }));
+    await cria(18);
+    const grande = await contando((s) => listActivities(s, U, { from: '2026-11-05', to: '2026-11-05', nowDate: now.date }));
+    expect(grande.r).toHaveLength(20);
+    expect(grande.n).toBe(pequeno.n);
+    expect(grande.r[19].steps.map((x) => x.text)).toEqual(['x', 'y']);
+    expect(grande.r[19].category.name).toBeTruthy();
   });
 });

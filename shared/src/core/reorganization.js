@@ -1,7 +1,7 @@
 import { addDays } from '../dates.js';
 import { suggest, validateOption } from '../reorganizer.js';
 import { AppError, MESSAGES, invalid } from './errors.js';
-import { ensureOccurrencesIn, loadOwned, present, recordChange, updateInTx } from './activities.js';
+import { ensureOccurrencesIn, loadOwned, present, presentMany, recordChange, updateInTx } from './activities.js';
 import './routines.js';
 import { checkWithinTwoYears, requireDate, requireNow } from './validate.js';
 
@@ -49,7 +49,9 @@ export async function applyOption(store, userId, id, { option, targetVersion, re
     const target = await loadOwned(tx, userId, id);
     const done = await tx.changes.findMany({ userId, requestId });
     if (done.length) {
-      const moved = await Promise.all(done.filter((c) => c.activityId !== id).map(async (c) => present(tx, await tx.activities.findOne({ id: c.activityId }))));
+      const outros = done.filter((c) => c.activityId !== id).map((c) => c.activityId);
+      const porId = new Map((outros.length ? await tx.activities.findMany({ id: { in: outros } }) : []).map((a) => [a.id, a]));
+      const moved = await presentMany(tx, outros.map((x) => porId.get(x)).filter(Boolean));
       return { activity: await present(tx, target), moved };
     }
     checkReorganizable(target);
@@ -74,28 +76,6 @@ export async function applyOption(store, userId, id, { option, targetVersion, re
     const savedTarget = await move(target, option.date, option.start, option.end);
     const moved = [];
     for (const m of option.moves || []) moved.push(await move(mine.get(m.activityId), option.date, m.toStart, m.toEnd));
-    return { activity: await present(tx, savedTarget), moved: await Promise.all(moved.map((a) => present(tx, a))) };
-  });
-}
-
-export async function inboxSuggestions(store, userId, id, { now }) {
-  requireNow(now);
-  return store.transaction(async (tx) => {
-    const item = await loadOwned(tx, userId, id);
-    if (item.date) throw notReorganizable();
-    const activities = await agenda(tx, userId, now.date, now.date);
-    return { options: suggest({ target: item, activities, now, planning: await planningOf(tx, userId), allowMoves: false }) };
-  });
-}
-
-export async function scheduleInbox(store, userId, id, { date, startMinutes, endMinutes, allowOverlap = false, now }) {
-  requireNow(now);
-  return store.transaction(async (tx) => {
-    const item = await loadOwned(tx, userId, id);
-    if (item.date) throw invalid({ date: 'Esta atividade já tem horário.' });
-    if (date != null) { requireDate(date, 'date'); checkWithinTwoYears(date, now.date); }
-    await ensureOccurrencesIn(tx, userId, date || now.date);
-    const saved = await updateInTx(tx, userId, item, { date, startMinutes, endMinutes, allowOverlap }, now, { record: false });
-    return present(tx, saved);
+    return { activity: await present(tx, savedTarget), moved: await presentMany(tx, moved) };
   });
 }

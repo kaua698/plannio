@@ -38,12 +38,29 @@ export async function seedDemo(store, userId, now) {
     for (const a of await tx.activities.findMany({ userId, date: { lte: now.date } })) {
       if (a.date < now.date || a.endMinutes <= now.minutes) await tx.activities.update(a.id, { status: 'DONE' });
     }
-    for (const [name, cat, minutes] of [['Comprar caderno', 'Pessoal', 30], ['Ligar para o dentista', 'Saúde', 15]]) {
-      await tx.activities.insert({
-        userId, name, description: null, categoryId: catId(cat), priority: null, isFixed: false, date: null, startMinutes: null,
-        endMinutes: null, estimatedMinutes: minutes, status: 'PENDING', actualStart: null, actualEnd: null,
-        routineId: null, occurrenceDate: null, exceptionKind: 'NONE', version: 1,
-      });
+
+    // Estudos: assuntos estudados em dias diferentes, para haver revisões feitas, de hoje e dos próximos dias.
+    const INTERVALOS = [1, 3, 7, 14];
+    for (const [materia, assuntos] of [['Física', [['Leis de Newton', 7]]], ['Cálculo', [['Derivadas', 1], ['Limites', 0]]], ['Inglês', [['Phrasal verbs', 3]]]]) {
+      const s = await tx.subjects.insert({ userId, name: materia });
+      for (const [nome, diasAtras] of assuntos) {
+        const estudado = addDays(now.date, -diasAtras);
+        const t = await tx.topics.insert({ userId, subjectId: s.id, name: nome, studiedOn: estudado });
+        for (const [i, d] of INTERVALOS.entries()) {
+          const due = addDays(estudado, d);
+          await tx.reviews.insert({ userId, topicId: t.id, step: i + 1, dueDate: due, doneOn: due < now.date ? due : null, result: due < now.date ? 'OK' : null });
+        }
+      }
     }
+
+    // Sequência presa ao almoço, feita em quase todos os últimos dias.
+    const almoco = (await tx.routines.findMany({ userId })).find((r) => r.name === 'Almoço');
+    const seq = await tx.chains.insert({ userId, anchorSeriesId: almoco.seriesId ?? almoco.id, action: '20 min de flashcards', minutes: 20 });
+    for (let d = 1; d <= 9; d += 1) if (d !== 4) await tx.chainLogs.insert({ userId, chainId: seq.id, date: addDays(now.date, -d) });
+
+    // Prioridades e intenção de hoje, do ritual da manhã.
+    const hoje = (await tx.activities.findMany({ userId, date: now.date })).sort((a, b) => a.startMinutes - b.startMinutes);
+    const prioridades = hoje.filter((a) => ['Hora de estudar', 'Inglês', 'Academia', 'Leitura'].includes(a.name)).slice(0, 3).map((a) => a.id);
+    await tx.dayNotes.insert({ userId, date: now.date, priorities: prioridades, intention: 'Terminar os exercícios antes do jantar.', energy: null, reflection: null, weekReflection: null });
   });
 }

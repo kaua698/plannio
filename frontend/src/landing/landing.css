@@ -66,7 +66,7 @@
 .lp-flutuante { position: absolute; display: var(--lp-mostrar-flutuantes); gap: 3px; padding: var(--lp-flutuante-folga); text-align: left; background: var(--lp-cor-card-destaque); border: 1px solid var(--lp-cor-borda-forte); border-radius: var(--lp-raio-card); box-shadow: var(--lp-sombra-flutuante); font-size: var(--lp-app-texto); }
 .lp-flutuante small { color: var(--lp-cor-texto-suave); }
 .lp-flutuante-ofensiva { left: var(--lp-flutuante-ofensiva-esquerda); bottom: var(--lp-flutuante-ofensiva-base); }
-.lp-flutuante-inbox { right: var(--lp-flutuante-inbox-direita); top: var(--lp-flutuante-inbox-topo); }
+.lp-flutuante-dia { right: var(--lp-flutuante-dia-direita); top: var(--lp-flutuante-dia-topo); }
 
 /* Peças reutilizadas: faixa do dia, rotina, quadrados, metas e opções */
 .lp-day { position: relative; height: var(--lp-faixa-altura); background: var(--lp-cor-card); border: 1px solid var(--lp-cor-borda); border-radius: var(--lp-raio-botao); }
@@ -110,6 +110,7 @@
 .lp-demo-abas button:hover { color: var(--lp-cor-texto); }
 .lp-demo-abas button[aria-selected='true'] { background: var(--lp-cor-destaque); border-color: var(--lp-cor-destaque); color: var(--lp-cor-sobre-destaque); font-weight: var(--lp-peso-links); }
 .lp-demo-tela { border: 1px solid var(--lp-cor-borda-forte); border-radius: var(--lp-raio-app); overflow-x: auto; overflow-y: hidden; max-width: var(--lp-demo-largura); box-shadow: var(--lp-sombra-app); }
+.lp-demo-tela picture { display: block; }
 .lp-demo-tela img { display: block; width: 100%; min-width: var(--lp-demo-largura-minima); height: auto; animation: lp-demo-entra var(--lp-transicao-demo) var(--lp-curva); }
 .lp-demo-texto { color: var(--lp-cor-texto-suave); font-size: var(--lp-demo-texto-tamanho); max-width: var(--lp-subtitulo-largura); min-height: var(--lp-demo-texto-altura); margin-bottom: var(--lp-demo-abas-base) !important; }
 .lp-demo-nota { color: var(--lp-cor-texto-suave); font-size: var(--lp-rotulo-tamanho); margin-top: var(--lp-demo-nota-topo) !important; }
@@ -128,8 +129,6 @@
 .lp-card h3 { font-size: var(--lp-titulo-card-tamanho); letter-spacing: var(--lp-titulo-card-espacamento); }
 .lp-card .lp-squares, .lp-card .lp-opts, .lp-card .lp-day { margin-top: var(--lp-card-distancia-peca); }
 .lp-card .lp-squares { max-width: var(--lp-quadrados-largura-maxima); }
-.lp-inbox { list-style: none; margin: var(--lp-card-distancia-peca) 0 0; padding: 0; display: grid; gap: var(--lp-quadrados-distancia); font-size: var(--lp-app-texto); }
-.lp-inbox li { padding: var(--lp-inbox-item-folga); border-radius: var(--lp-raio-interno); background: var(--lp-cor-trilho); color: var(--lp-cor-texto-suave); }
 .lp-card-largo { grid-column: var(--lp-grade-card-largo); }
 .lp-dias { display: flex; gap: var(--lp-quadrados-distancia); margin-top: var(--lp-card-distancia-peca); }
 .lp-dias i { display: grid; place-items: center; flex: 0 1 var(--lp-dia-chip); min-width: 0; height: var(--lp-dia-chip); font-style: normal; font-size: var(--lp-app-texto); border-radius: var(--lp-raio-interno); background: var(--lp-cor-trilho); color: var(--lp-cor-texto-suave); }

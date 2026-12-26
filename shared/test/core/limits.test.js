@@ -3,7 +3,6 @@ import { createMemoryStore } from '../../src/core/memoryStore.js';
 import { copyDay, createActivity } from '../../src/core/activities.js';
 import { createCategory, updateCategory } from '../../src/core/categories.js';
 import { getProgress } from '../../src/core/progressQuery.js';
-import { scheduleInbox } from '../../src/core/reorganization.js';
 import { createRoutine, updateRoutine } from '../../src/core/routines.js';
 import { loginUser, registerUser, updateUser } from '../../src/core/users.js';
 
@@ -49,14 +48,6 @@ describe('datas distantes não geram linhas', () => {
     const c = contaInserts(store);
     const e = await erro(copyDay(c.store, U, '2026-11-06', { fromDate: LONGE }, now));
     expect(e.fields).toHaveProperty('fromDate');
-    expect(c.total()).toBe(0);
-  });
-
-  test('encaixar item da Inbox além de dois anos é recusado antes de gerar ocorrências', async () => {
-    const item = await createActivity(store, U, { name: 'Ler artigo' }, now);
-    const c = contaInserts(store);
-    const e = await erro(scheduleInbox(c.store, U, item.id, { date: LONGE, startMinutes: 600, endMinutes: 630, now }));
-    expect(e.fields).toHaveProperty('date');
     expect(c.total()).toBe(0);
   });
 });

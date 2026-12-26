@@ -1,10 +1,12 @@
 import { weekdayName, weekdayShort } from '../lib/dates.js';
+import { useContador } from '../lib/motion.js';
 
 const dayTitle = (d, full) => `${weekdayName(d.date)}: ${full ? 'dia cumprido' : d.total ? `${d.done} de ${d.total}` : 'nada planejado'}`;
 
 export default function StreakCard({ streak, week = [], today }) {
+  const contador = useContador(streak?.current ?? 0);
   if (!streak) return null;
-  const { current, best, today: now } = streak;
+  const { current, best, today: now, shields = 0 } = streak;
   const fulfilled = now.total > 0 && now.done === now.total;
   const pct = now.total ? Math.round((now.done / now.total) * 100) : 0;
   let message = `Conclua tudo o que está no dia para chegar a ${current + 1}.`;
@@ -13,7 +15,10 @@ export default function StreakCard({ streak, week = [], today }) {
   return (
     <section className="card streak" aria-label="Ofensiva">
       <div className="card-head"><h2>Ofensiva</h2><span className="soft small-text">Maior: {best}</span></div>
-      <div className="num"><span>{current}</span><em>{current === 1 ? 'dia' : 'dias'}</em></div>
+      <div className="num"><span ref={contador}>{current}</span><em>{current === 1 ? 'dia' : 'dias'}</em></div>
+      <p className={`escudo${shields ? ' tem' : ''}`}>
+        {shields ? `${shields} ${shields === 1 ? 'escudo' : 'escudos'}: um dia ruim não zera a ofensiva.` : 'Complete 7 dias seguidos para ganhar um escudo.'}
+      </p>
       {week.length > 0 && (
         <div className="wds">
           {week.map((d) => {

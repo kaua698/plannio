@@ -1,30 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { api } from '../services/api.js';
-import { useAuth } from '../context/AuthContext.jsx';
 import { useNow, notifyChanged } from '../lib/useNow.js';
 import { addDays, dayOfMonth, mondayOf, weekdayLong, weekdayShort } from '../lib/dates.js';
-import { formatMinutes } from '../lib/time.js';
+import { formatRange } from '../lib/time.js';
 import { categoryStyle } from '../lib/categories.js';
 import { shortRuleText } from '../lib/rules.js';
 import ActivityForm from '../components/ActivityForm.jsx';
-
-const OCCUPYING = new Set(['PENDING', 'DONE', 'PARTIAL']);
-const MIN_SLOT = 30;
-
-// Intervalos livres de pelo menos 30 minutos dentro do horário do dia.
-export function freeSlots(activities, planning, minMinutes = MIN_SLOT) {
-  const busy = activities.filter((a) => OCCUPYING.has(a.status)).map((a) => [a.startMinutes, a.endMinutes]).sort((x, y) => x[0] - y[0]);
-  const out = [];
-  let cursor = planning.start;
-  for (const [s, e] of busy) {
-    if (s - cursor >= minMinutes) out.push({ start: cursor, end: Math.min(s, planning.end) });
-    cursor = Math.max(cursor, e);
-    if (cursor >= planning.end) break;
-  }
-  if (planning.end - cursor >= minMinutes) out.push({ start: cursor, end: planning.end });
-  return out.filter((x) => x.end - x.start >= minMinutes);
-}
+import { Skeleton, SkeletonRows } from '../components/Skeleton.jsx';
+import DaySummary from '../components/DaySummary.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -33,7 +18,12 @@ export default function Plan() {
   const { user } = useAuth();
   const location = useLocation();
   const [date, setDate] = useState(location.state?.date || addDays(now.date, 1));
-  const [acts, setActs] = useState([]);
+  // A lista guarda o dia a que pertence: ao trocar de dia, a do dia anterior some na hora, sem dar para clicar nela.
+  const [dados, setDados] = useState({ date: null, acts: [] });
+  const diaAtual = useRef(date);
+  diaAtual.current = date;
+  const loaded = dados.date === date;
+  const acts = loaded ? dados.acts : [];
   const [routines, setRoutines] = useState([]);
   const [categories, setCategories] = useState([]);
   const [editing, setEditing] = useState(() => (location.state?.item
@@ -42,26 +32,42 @@ export default function Plan() {
     : null));
   const [message, setMessage] = useState('');
   const [copyOpen, setCopyOpen] = useState(false);
-  const planning = { start: user?.planningStart ?? 360, end: user?.planningEnd ?? 1380 };
   const week = mondayOf(date);
+  const [carga, setCarga] = useState({});
+  const [atrasada, setAtrasada] = useState(null);
 
   const load = useCallback(async () => {
     const [a, r, c] = await Promise.all([
       api('/activities', { query: { from: date, to: date, nowDate: now.date } }), api('/routines'), api('/categories'),
     ]);
-    setActs(a);
+    if (diaAtual.current !== date) return;
+    setDados({ date, acts: a });
     setRoutines(r);
     setCategories(c);
   }, [date, now.date]);
   useEffect(() => { load().catch((e) => setMessage(e.message)); }, [load]);
+  // Carga de cada dia da semana (minutos planejados) e a categoria mais atrasada na meta da semana.
+  useEffect(() => {
+    let vivo = true;
+    Promise.all([
+      api('/activities', { query: { from: week, to: addDays(week, 6), nowDate: now.date } }),
+      api('/progress', { query: { weekStart: week, today: now.date, minutes: now.minutes } }),
+    ]).then(([semana, prog]) => {
+      if (!vivo) return;
+      const porDia = {};
+      for (const a of semana) if (a.startMinutes != null) porDia[a.date] = (porDia[a.date] || 0) + (a.endMinutes - a.startMinutes);
+      setCarga(porDia);
+      const metas = prog.byCategory.filter((c) => c.goalMinutes && c.plannedMinutes < c.goalMinutes)
+        .map((c) => ({ id: c.id, label: c.label, faltam: c.goalMinutes - c.plannedMinutes })).sort((x, y) => y.faltam - x.faltam);
+      setAtrasada(metas[0] || null);
+    }).catch(() => {});
+    return () => { vivo = false; };
+  }, [week, now.date, dados]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saved = () => { setEditing(null); notifyChanged(); load(); };
   const routineOf = (a) => routines.find((r) => r.id === a.routineId);
 
-  const rows = [
-    ...acts.map((a) => ({ kind: 'act', start: a.startMinutes, a })),
-    ...freeSlots(acts, planning).map((s) => ({ kind: 'free', start: s.start, s })),
-  ].sort((x, y) => x.start - y.start || (x.kind === 'act' ? -1 : 1));
+  const novo = () => setEditing({ initial: {} });
 
   return (
     <section>
@@ -75,6 +81,7 @@ export default function Plan() {
           {Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((d) => (
             <button key={d} type="button" className={`dia${d === date ? ' on' : ''}`} aria-pressed={d === date} onClick={() => { setDate(d); setEditing(null); }}>
               {weekdayShort(d)} <b>{dayOfMonth(d)}</b>
+              <span className="dia-carga" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.round(((carga[d] || 0) / 960) * 100))}%` }} /></span>
             </button>
           ))}
         </div>
@@ -83,34 +90,39 @@ export default function Plan() {
       {message && <p className="notice" role="status">{message}</p>}
       <div className="plan-grid">
         <section className="card" aria-label="Dia escolhido">
-          <h2>{weekdayLong(date)}</h2>
-          <ul className="day-list">
-            {rows.map((row) => (row.kind === 'act' ? (
-              <li key={row.a.id} className="ag">
-                <span className="t">{formatMinutes(row.a.startMinutes)}</span>
-                <button type="button" className={`ln ln-open-row${editing?.initial?.id === row.a.id ? ' agora' : ''}`} style={categoryStyle(row.a.category?.color)}
-                  onClick={() => setEditing({ initial: row.a, routine: routineOf(row.a) })}>
-                  <b>{row.a.name}</b>
-                  <small>{[row.a.routineId && row.a.exceptionKind !== 'DETACHED' && routineOf(row.a) ? `↻ ${shortRuleText(routineOf(row.a))}` : '', row.a.isFixed ? 'Fixo' : ''].filter(Boolean).join(' · ')}</small>
-                </button>
-              </li>
-            ) : (
-              <li key={`free-${row.s.start}`} className="ag">
-                <span className="t">{formatMinutes(row.s.start)}</span>
-                <button type="button" className={`vz${editing && !editing.initial?.id && editing.initial?.startMinutes === row.s.start ? ' sel' : ''}`}
-                  aria-label={`+ O que vai fazer? às ${formatMinutes(row.s.start)}`}
-                  onClick={() => setEditing({ initial: { startMinutes: row.s.start, endMinutes: row.s.start + MIN_SLOT } })}>
-                  + O que vai fazer?
-                </button>
-              </li>
-            )))}
-          </ul>
+          <div className="plan-day-head">
+            <h2>{weekdayLong(date)}</h2>
+            {acts.length > 0 && !editing && <button type="button" className="ghost small" onClick={novo}>Adicionar horário</button>}
+          </div>
+          {!loaded && <Skeleton label="Carregando o dia"><SkeletonRows rows={4} /></Skeleton>}
+          {loaded && acts.length === 0 && (
+            <div className="vazio">
+              <b>Nenhum horário neste dia</b>
+              <p>Escolha o início, o término e o que vai fazer.</p>
+              {!editing && <button type="button" className="btn" onClick={novo}>Adicionar horário</button>}
+            </div>
+          )}
+          {acts.length > 0 && (
+            <ul key={date} className="day-list plan-list">
+              {acts.map((a, i) => (
+                <li key={a.id} className="ag" style={{ '--i': i }}>
+                  <span className="t">{formatRange(a.startMinutes, a.endMinutes)}</span>
+                  <button type="button" className={`ln ln-open-row${editing?.initial?.id === a.id ? ' agora' : ''}`} style={categoryStyle(a.category?.color)}
+                    onClick={() => setEditing({ initial: a, routine: routineOf(a) })}>
+                    <b>{a.name}</b>
+                    <small>{[a.routineId && a.exceptionKind !== 'DETACHED' && routineOf(a) ? `↻ ${shortRuleText(routineOf(a))}` : '', a.isFixed ? 'Fixo' : ''].filter(Boolean).join(' · ')}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
         {editing ? (
-          <ActivityForm key={`${date}-${editing.initial?.id || editing.initial?.startMinutes}`} date={date} initial={editing.initial} routine={editing.routine}
+          <ActivityForm key={`${date}-${editing.initial?.id || `novo-${editing.initial?.startMinutes ?? ''}`}`} date={date} initial={editing.initial} routine={editing.routine}
             categories={categories} now={now} onSaved={saved} onCancel={() => setEditing(null)} />
-        ) : (
-          <div className="card hint"><h2>O que vai fazer?</h2><p className="soft">Clique em um horário livre para adicionar uma atividade, ou em uma atividade para editar.</p></div>
+        ) : loaded && (
+          <DaySummary acts={acts} categories={categories} inicio={user?.planningStart ?? 360} fim={user?.planningEnd ?? 1380}
+            atrasada={atrasada} podeUsar={date >= now.date} onUsar={(initial) => setEditing({ initial })} />
         )}
       </div>
       {copyOpen && (

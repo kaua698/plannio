@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ANIMACOES, DADOS_EXEMPLO, IMAGENS, LINKS, TEXTOS } from './config/personalizar.js';
+import { TAMANHOS_CAPTURA, versoesDaCaptura } from './config/imagens-otimizadas.js';
 import { gsap, useGSAP } from './motion.js';
 
 const { agora, inicioDoDia, fimDoDia, rotina } = DADOS_EXEMPLO;
@@ -198,6 +199,21 @@ export function Preloader({ onDone }) {
   );
 }
 
+// Uma captura: AVIF ou WebP no tamanho certo quando o navegador aceita; senão, o JPEG.
+// Fica fora da primeira tela, então só baixa quando a pessoa chega perto dela.
+function Captura({ tela, largura, altura }) {
+  const v = versoesDaCaptura(tela.caminho);
+  const img = <img src={tela.caminho} srcSet={v?.jpg} sizes={v ? TAMANHOS_CAPTURA : undefined} alt={tela.descricao} width={largura} height={altura} loading="lazy" decoding="async" />;
+  if (!v) return img;
+  return (
+    <picture>
+      <source type="image/avif" srcSet={v.avif} sizes={TAMANHOS_CAPTURA} />
+      <source type="image/webp" srcSet={v.webp} sizes={TAMANHOS_CAPTURA} />
+      {img}
+    </picture>
+  );
+}
+
 // Capturas reais do aplicativo, em abas.
 export function Demonstracao() {
   const { telas, largura, altura } = IMAGENS.demonstracao;
@@ -221,7 +237,7 @@ export function Demonstracao() {
       <div role="tabpanel" id="painel-demo" aria-labelledby={`aba-${ativa}`}>
         <p className="lp-demo-texto">{tela.texto}</p>
         <div className="lp-demo-tela" tabIndex={0}>
-          <img key={tela.caminho} src={tela.caminho} alt={tela.descricao} width={largura} height={altura} loading="lazy" />
+          <Captura key={tela.caminho} tela={tela} largura={largura} altura={altura} />
         </div>
       </div>
       <p className="lp-demo-nota">{TEXTOS.demonstracao.nota}</p>

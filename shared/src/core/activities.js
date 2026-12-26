@@ -16,10 +16,8 @@ let ensureHook = async () => {};
 export const setEnsureOccurrences = (fn) => { ensureHook = fn; };
 export const ensureOccurrencesIn = (tx, userId, until) => ensureHook(tx, userId, until);
 
-export async function present(tx, a) {
-  const steps = (await tx.steps.findMany({ activityId: a.id })).sort((x, y) => x.position - y.position)
-    .map((s) => ({ id: s.id, text: s.text, done: s.done }));
-  const c = a.categoryId ? await tx.categories.findOne({ id: a.categoryId }) : null;
+// Monta a resposta de uma atividade a partir das etapas e da categoria já carregadas.
+function montar(a, steps, c) {
   return {
     id: a.id, name: a.name, description: a.description ?? null, categoryId: a.categoryId ?? null,
     category: c ? { id: c.id, name: c.name, color: c.color } : null,
@@ -29,6 +27,24 @@ export async function present(tx, a) {
     routineId: a.routineId ?? null, occurrenceDate: a.occurrenceDate ?? null, exceptionKind: a.exceptionKind ?? 'NONE',
     version: a.version, createdAt: a.createdAt, steps,
   };
+}
+
+export async function present(tx, a) {
+  const [r] = await presentMany(tx, [a]);
+  return r;
+}
+
+// Várias atividades com 2 consultas no total (etapas e categorias), em vez de 2 por atividade.
+export async function presentMany(tx, acts) {
+  if (!acts.length) return [];
+  const stepsDe = new Map();
+  for (const s of (await tx.steps.findMany({ activityId: { in: acts.map((a) => a.id) } })).sort((x, y) => x.position - y.position)) {
+    if (!stepsDe.has(s.activityId)) stepsDe.set(s.activityId, []);
+    stepsDe.get(s.activityId).push({ id: s.id, text: s.text, done: s.done });
+  }
+  const catIds = [...new Set(acts.map((a) => a.categoryId).filter(Boolean))];
+  const cats = new Map(catIds.length ? (await tx.categories.findMany({ id: { in: catIds } })).map((c) => [c.id, c]) : []);
+  return acts.map((a) => montar(a, stepsDe.get(a.id) || [], a.categoryId ? cats.get(a.categoryId) : null));
 }
 
 export async function loadOwned(tx, userId, id) {
@@ -84,7 +100,9 @@ export async function normalize(tx, userId, input, now, current = null) {
   if (touchesSchedule) {
     const vals = scheduleKeys.map((k) => merged[k] ?? null);
     const filled = vals.filter((v) => v !== null).length;
-    if (filled !== 0 && filled !== 3) fields.date = 'Informe data, início e término juntos.';
+    // Toda atividade tem dia e horário: sem eles, ela não apareceria em nenhuma tela.
+    if (filled === 0) fields.date = 'Escolha o dia, o início e o término.';
+    else if (filled !== 3) fields.date = 'Informe data, início e término juntos.';
     else if (filled === 3) {
       if (!isDate(merged.date)) fields.date = 'Informe uma data válida.';
       else if (merged.date > `${Number(now.date.slice(0, 4)) + 2}${now.date.slice(4)}`) fields.date = 'Escolha uma data em até dois anos.';
@@ -189,7 +207,7 @@ export async function getActivity(store, userId, id) {
 export async function setStatus(store, userId, id, { status, actualStart = null, actualEnd = null }) {
   const fields = {};
   if (!STATUSES.includes(status)) fields.status = 'Status inválido.';
-  if ((actualStart == null) !== (actualEnd == null)) fields.actualEnd = 'Informe início e término reais juntos.';
+  if ((actualStart == null) !== (actualEnd == null)) fields.actualEnd = 'Informe início e término juntos.';
   else if (actualStart != null) {
     if (!isMinute(actualStart)) fields.actualStart = 'Informe um horário válido.';
     if (!isMinute(actualEnd) || actualEnd <= actualStart) fields.actualEnd = MESSAGES.end;
@@ -223,15 +241,7 @@ export async function listActivities(store, userId, { from, to, nowDate }) {
     await ensureOccurrencesIn(tx, userId, to);
     const acts = (await tx.activities.findMany({ userId, date: { gte: from, lte: to } }))
       .filter((a) => a.exceptionKind !== 'SKIPPED').sort(byTime);
-    return Promise.all(acts.map((a) => present(tx, a)));
-  });
-}
-
-export async function listInbox(store, userId) {
-  return store.transaction(async (tx) => {
-    const acts = (await tx.activities.findMany({ userId, date: null })).filter((a) => a.exceptionKind !== 'SKIPPED')
-      .sort((x, y) => (x.createdAt < y.createdAt ? -1 : 1));
-    return Promise.all(acts.map((a) => present(tx, a)));
+    return presentMany(tx, acts);
   });
 }
 

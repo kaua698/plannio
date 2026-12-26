@@ -4,7 +4,6 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import App from '../App.jsx';
 import { api } from '../services/api.js';
-import { freeSlots } from './Plan.jsx';
 
 const HOJE = '2026-11-04';
 const AMANHA = '2026-11-05';
@@ -16,6 +15,11 @@ const cria = (name, date, s, e, extra = {}) => api('/activities', { method: 'POS
 const dia = (date = AMANHA) => api('/activities', { query: { from: date, to: date, nowDate: HOJE } });
 const form = () => screen.getByRole('form', { name: 'O que vai fazer?' });
 const hora = (label, value) => fireEvent.change(within(form()).getByLabelText(label), { target: { value } });
+const novo = async (inicio = '06:00', termino = '06:30') => {
+  await user.click(await screen.findByRole('button', { name: 'Adicionar horário' }));
+  hora('Início', inicio);
+  hora('Término', termino);
+};
 
 beforeEach(async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -24,14 +28,39 @@ beforeEach(async () => {
   await api('/auth/register', { method: 'POST', body: { name: 'Ana', email: 'ana@x.com', password: 'Senha-forte-8' } });
 });
 
-describe('freeSlots', () => {
-  test('só intervalos de 30 minutos ou mais, dentro do horário do dia', () => {
-    const acts = [{ startMinutes: 390, endMinutes: 420, status: 'PENDING' }, { startMinutes: 440, endMinutes: 720, status: 'PENDING' }];
-    expect(freeSlots(acts, { start: 360, end: 780 })).toEqual([{ start: 360, end: 390 }, { start: 720, end: 780 }]);
-  });
-});
-
 describe('tela Planejar', () => {
+  test('sem atividades, não mostra horários nem grade', async () => {
+    abre();
+    const dia1 = await screen.findByRole('region', { name: 'Dia escolhido' });
+    expect(await within(dia1).findByText('Nenhum horário neste dia')).toBeInTheDocument();
+    expect(dia1.textContent).not.toMatch(/\d{2}:\d{2}|\d{2}h/);
+    expect(screen.queryByRole('button', { name: /O que vai fazer\? às/ })).not.toBeInTheDocument();
+    expect(dia1.querySelector('li')).toBeNull();
+  });
+
+  test('o formulário começa sem horário definido e exige início e término', async () => {
+    abre();
+    await user.click(await screen.findByRole('button', { name: 'Adicionar horário' }));
+    expect(within(form()).getByLabelText('Início')).toHaveValue('');
+    expect(within(form()).getByLabelText('Término')).toHaveValue('');
+    await user.type(within(form()).getByLabelText('Nome'), 'Ler');
+    await user.click(within(form()).getByRole('button', { name: 'Salvar no dia' }));
+    expect(await within(form()).findByText('Informe o início.')).toBeInTheDocument();
+    expect(within(form()).getByText('Informe o término.')).toBeInTheDocument();
+    expect(await dia()).toEqual([]);
+  });
+
+  test('depois de adicionar, mostra só o que foi cadastrado, em qualquer horário', async () => {
+    abre();
+    await novo('05:15', '05:45');
+    await user.type(within(form()).getByLabelText('Nome'), 'Correr cedo');
+    await user.click(within(form()).getByRole('button', { name: 'Salvar no dia' }));
+    const dia1 = screen.getByRole('region', { name: 'Dia escolhido' });
+    expect(await within(dia1).findByRole('button', { name: /Correr cedo/ })).toBeInTheDocument();
+    expect(within(dia1).getAllByRole('listitem')).toHaveLength(1);
+    expect(dia1.textContent.match(/\d{2}:\d{2}/g)).toEqual(['05:15', '05:45']);
+  });
+
   test('o formulário respeita os limites de tamanho e de etapas', async () => {
     const item = { name: 'Ler', date: AMANHA, startMinutes: 600, endMinutes: 630, steps: Array.from({ length: 30 }, (_, i) => ({ text: `Etapa ${i}` })) };
     render(<MemoryRouter initialEntries={[{ pathname: '/planejar', state: { date: AMANHA, item } }]}><App /></MemoryRouter>);
@@ -49,21 +78,9 @@ describe('tela Planejar', () => {
     expect(screen.getByRole('button', { name: /Seg 9/ })).toBeInTheDocument();
   });
 
-  test('clicar em um horário livre preenche início e 30 minutos; salvar mostra no dia (CA05)', async () => {
-    await cria('Acordar', AMANHA, 390, 420);
-    abre();
-    await user.click(await screen.findByRole('button', { name: '+ O que vai fazer? às 07:00' }));
-    expect(within(form()).getByLabelText('Início')).toHaveValue('07:00');
-    expect(within(form()).getByLabelText('Término')).toHaveValue('07:30');
-    await user.type(within(form()).getByLabelText('Nome'), 'Café da manhã');
-    await user.click(within(form()).getByRole('button', { name: 'Salvar no dia' }));
-    expect(await screen.findByRole('button', { name: /Café da manhã/ })).toBeInTheDocument();
-    expect((await dia()).map((a) => a.name)).toEqual(['Acordar', 'Café da manhã']);
-  });
-
   test('erros aparecem junto ao campo, sem apagar o digitado (E6)', async () => {
     abre();
-    await user.click(await screen.findByRole('button', { name: '+ O que vai fazer? às 06:00' }));
+    await novo();
     hora('Término', '05:00');
     await user.click(within(form()).getByRole('button', { name: 'Salvar no dia' }));
     expect(await within(form()).findByText('Informe o nome da atividade.')).toBeInTheDocument();
@@ -74,25 +91,44 @@ describe('tela Planejar', () => {
   test('sobreposição mostra o aviso e permite manter', async () => {
     await cria('Acordar', AMANHA, 390, 420);
     abre();
-    await user.click(await screen.findByRole('button', { name: '+ O que vai fazer? às 06:00' }));
+    await novo();
     await user.type(within(form()).getByLabelText('Nome'), 'Meditar');
     hora('Início', '06:45');
     hora('Término', '07:15');
     await user.click(within(form()).getByRole('button', { name: 'Salvar no dia' }));
-    expect(await within(form()).findByText('Este horário se sobrepõe a outra atividade. Deseja manter assim?')).toBeInTheDocument();
-    await user.click(within(form()).getByRole('button', { name: 'Manter assim' }));
+    const aviso = await within(form()).findByRole('alert');
+    expect(aviso).toHaveTextContent('Acordar (06:30 às 07:00)');
+    expect(aviso).toHaveTextContent('5 de novembro');
+    expect(within(form()).queryByRole('button', { name: 'Salvar no dia' })).not.toBeInTheDocument();
+    await user.click(within(form()).getByRole('button', { name: 'Salvar mesmo assim' }));
     await vi.waitFor(async () => expect((await dia()).map((a) => a.name)).toContain('Meditar'));
+  });
+
+  test('mudar o horário depois do aviso de sobreposição volta ao salvar normal', async () => {
+    await cria('Acordar', AMANHA, 390, 420);
+    abre();
+    await novo();
+    await user.type(within(form()).getByLabelText('Nome'), 'Meditar');
+    hora('Início', '06:45');
+    hora('Término', '07:15');
+    await user.click(within(form()).getByRole('button', { name: 'Salvar no dia' }));
+    expect(await within(form()).findByRole('button', { name: 'Salvar mesmo assim' })).toBeInTheDocument();
+    hora('Início', '07:00');
+    hora('Término', '07:30');
+    expect(within(form()).queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(within(form()).getByRole('button', { name: 'Salvar no dia' }));
+    await vi.waitFor(async () => expect((await dia()).map((a) => a.name)).toEqual(['Acordar', 'Meditar']));
   });
 
   test('“Dias úteis” cria uma repetição, e “Escolher dias” envia os dias marcados', async () => {
     abre();
-    await user.click(await screen.findByRole('button', { name: '+ O que vai fazer? às 06:00' }));
+    await novo();
     await user.type(within(form()).getByLabelText('Nome'), 'Acordar');
     await user.click(within(form()).getByRole('radio', { name: 'Dias úteis' }));
     await user.click(within(form()).getByRole('button', { name: 'Salvar no dia' }));
     await vi.waitFor(async () => expect((await api('/routines')).map((r) => r.frequency)).toEqual(['WEEKDAYS']));
 
-    await user.click(await screen.findByRole('button', { name: '+ O que vai fazer? às 06:30' }));
+    await novo('06:30', '07:00');
     await user.type(within(form()).getByLabelText('Nome'), 'Correr');
     await user.click(within(form()).getByRole('radio', { name: 'Escolher dias' }));
     await user.click(within(form()).getByRole('checkbox', { name: 'Seg' }));
@@ -132,7 +168,7 @@ describe('tela Planejar', () => {
 
   test('“Mais opções” começa recolhida, com prioridade e descrição', async () => {
     abre();
-    await user.click(await screen.findByRole('button', { name: '+ O que vai fazer? às 06:00' }));
+    await novo();
     expect(within(form()).getByLabelText('Prioridade')).not.toBeVisible();
     await user.click(within(form()).getByText('Mais opções'));
     expect(within(form()).getByLabelText('Prioridade')).toBeVisible();

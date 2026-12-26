@@ -8,6 +8,7 @@ import { categoryStyle, COLOR_NAMES, COLORS } from '../lib/categories.js';
 import { formatDuration, formatMinutes, parseTime } from '../lib/time.js';
 import { notifyChanged } from '../lib/useNow.js';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
+import { Skeleton, SkeletonItems } from '../components/Skeleton.jsx';
 
 function CategoryDialog({ category, onClose, onSaved }) {
   const ref = useRef(null);
@@ -75,11 +76,46 @@ function DeleteAccountDialog({ onClose, onDeleted }) {
   );
 }
 
+// Perfil: inicial, nome e e-mail, com edição do nome no próprio cartão.
+function Perfil({ user, onSaved }) {
+  const [editando, setEditando] = useState(false);
+  const [nome, setNome] = useState(user.name);
+  const [erro, setErro] = useState('');
+  const salvar = async (e) => {
+    e.preventDefault();
+    try {
+      onSaved(await api('/me', { method: 'PATCH', body: { name: nome } }));
+      setEditando(false);
+      setErro('');
+    } catch (err) { setErro(Object.values(err.fields || {})[0] || err.message); }
+  };
+  return (
+    <section className="card perfil" aria-label="Perfil">
+      <span className="avatar" aria-hidden="true">{user.name.trim().charAt(0).toUpperCase()}</span>
+      {editando ? (
+        <form className="perfil-form" onSubmit={salvar} noValidate>
+          <label className="f">Nome<input maxLength={LIMITS.userName} value={nome} onChange={(e) => setNome(e.target.value)} autoFocus /></label>
+          {erro && <p className="error" role="alert">{erro}</p>}
+          <div className="row-gap">
+            <button type="button" className="ghost small" onClick={() => { setEditando(false); setNome(user.name); setErro(''); }}>Cancelar</button>
+            <button type="submit" className="btn small">Salvar</button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <div className="perfil-info"><b>{user.name}</b><span className="soft">{user.email}</span></div>
+          <button type="button" className="ghost small" onClick={() => { setNome(user.name); setEditando(true); }}>Editar nome</button>
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function Settings() {
-  const { user, updateUser, logout, clear } = useAuth();
+  const { user, updateUser, clear } = useAuth();
   const { preference, setPreference } = useTheme();
   const navigate = useNavigate();
-  const [categories, setCategories] = useState([]);
+  const [categories, setCategories] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [day, setDay] = useState({ start: formatMinutes(user.planningStart), end: formatMinutes(user.planningEnd) });
   const [message, setMessage] = useState('');
@@ -92,7 +128,7 @@ export default function Settings() {
   const saveDay = async () => {
     try {
       updateUser(await api('/me', { method: 'PATCH', body: { planningStart: parseTime(day.start), planningEnd: parseTime(day.end) } }));
-      setMessage('Horário do dia salvo.');
+      setMessage('Horário do seu dia salvo.');
       setError('');
     } catch (e) { setError(Object.values(e.fields || {})[0] || e.message); }
   };
@@ -102,11 +138,22 @@ export default function Settings() {
       <div className="head"><div><small>Preferências</small><h1>Configurações</h1></div></div>
       {error && <p className="error" role="alert">{error}</p>}
       {message && <p className="notice" role="status">{message}</p>}
-      <div className="settings-grid">
+      <div className="settings-col">
+        <Perfil user={user} onSaved={updateUser} />
+        <section className="card" aria-label="Seu dia">
+          <h2>Seu dia</h2>
+          <p className="soft small-text">Quando seu dia começa e termina. As sugestões de horário ficam dentro desse período.</p>
+          <div className="g2">
+            <label className="f">Começo do dia<input type="time" value={day.start} onChange={(e) => setDay({ ...day, start: e.target.value })} /></label>
+            <label className="f">Fim do dia<input type="time" value={day.end} onChange={(e) => setDay({ ...day, end: e.target.value })} /></label>
+          </div>
+          <button type="button" className="ghost small" onClick={saveDay}>Salvar horário</button>
+        </section>
         <section className="card" aria-label="Categorias e metas">
           <h2>Categorias e metas</h2>
+          {!categories && !error && <Skeleton label="Carregando as categorias"><SkeletonItems rows={4} /></Skeleton>}
           <ul className="plain-list" aria-label="Categorias">
-            {categories.map((c) => (
+            {(categories || []).map((c) => (
               <li key={c.id} className="item">
                 <span className="sw static" style={categoryStyle(c.color)}><i />{c.name}{c.weeklyGoalMinutes ? ` · ${formatDuration(c.weeklyGoalMinutes)} por semana` : ''}</span>
                 <span className="row-gap">
@@ -117,15 +164,6 @@ export default function Settings() {
             ))}
           </ul>
           <button type="button" className="ghost small" onClick={() => setDialog({ type: 'cat' })}>+ Nova categoria</button>
-        </section>
-        <section className="card" aria-label="Horário do dia">
-          <h2>Horário do dia</h2>
-          <div className="g2">
-            <label className="f">Começo do dia<input type="time" value={day.start} onChange={(e) => setDay({ ...day, start: e.target.value })} /></label>
-            <label className="f">Fim do dia<input type="time" value={day.end} onChange={(e) => setDay({ ...day, end: e.target.value })} /></label>
-          </div>
-          <p className="soft small-text">As sugestões de horário e os espaços livres de Planejar ficam dentro desse período.</p>
-          <button type="button" className="ghost small" onClick={saveDay}>Salvar horário</button>
         </section>
         <section className="card" aria-label="Aparência">
           <h2>Aparência</h2>
@@ -140,13 +178,12 @@ export default function Settings() {
             </div>
           </fieldset>
         </section>
-        <section className="card" aria-label="Conta">
-          <h2>Conta</h2>
-          <p className="soft small-text">{user.name} · {user.email}</p>
-          <div className="row-gap">
-            <button type="button" className="ghost small" onClick={async () => { await logout(); navigate('/login'); }}>Sair</button>
-            <button type="button" className="ghost small" onClick={() => setDialog({ type: 'delAccount' })}>Excluir conta</button>
+        <section className="card perigo" aria-label="Excluir conta">
+          <div>
+            <h2>Excluir conta</h2>
+            <p className="soft small-text">Apaga sua conta e todos os seus dados. Isso não pode ser desfeito.</p>
           </div>
+          <button type="button" className="ghost small" onClick={() => setDialog({ type: 'delAccount' })}>Excluir conta</button>
         </section>
       </div>
       {dialog?.type === 'cat' && <CategoryDialog category={dialog.category} onClose={() => setDialog(null)} onSaved={done} />}

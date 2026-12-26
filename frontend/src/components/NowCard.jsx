@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { formatDuration, formatMinutes, formatRange } from '../lib/time.js';
 
 const byStart = (x, y) => x.startMinutes - y.startMinutes || (x.createdAt < y.createdAt ? -1 : x.createdAt > y.createdAt ? 1 : 0);
@@ -28,12 +29,8 @@ export default function NowCard({ activities, minutes, onToggleStep, onDone, onR
   return (
     <section className="now-hero" aria-label="Agora">
       <div className="now-body">
-        <span className="lab">Agora, das {formatRange(current.startMinutes, current.endMinutes)}</span>
+        <span className="lab">Agora, das {formatRange(current.startMinutes, current.endMinutes)} · <span className="now-falta">faltam {formatDuration(left)}</span></span>
         <h2 className="now-title">{current.name}</h2>
-      </div>
-      <div className="now-clock" role="timer" aria-label={`Restam ${formatDuration(left)}`}>
-        <b>{formatMinutes(left)}</b>
-        <span>restam</span>
       </div>
       {current.steps.length > 0 && (
         <ul className="steps">
@@ -48,7 +45,8 @@ export default function NowCard({ activities, minutes, onToggleStep, onDone, onR
         </ul>
       )}
       <div className="now-actions">
-        {!done && <button type="button" className="btn" onClick={() => onDone(current)}>Concluir</button>}
+        {!done && <Link className="btn" to={`/foco/${current.id}`}>Focar nesta atividade</Link>}
+        {!done && <button type="button" className="ghost" onClick={() => onDone(current)}>Concluir</button>}
         {canReorganize && <button type="button" className="ghost" onClick={() => onReorganize(current)}>Preciso reorganizar</button>}
       </div>
     </section>

@@ -46,10 +46,9 @@ export const IMAGENS = {
     altura: 800, // ALTERE AQUI A ALTURA ORIGINAL DAS CAPTURAS, EM PIXELS
     telas: [
       { rotulo: 'Hoje', caminho: '/imagens/demo-hoje.jpg', descricao: 'Tela Hoje, com a atividade atual, a faixa do dia e a lista da rotina.', texto: 'Mostra a atividade do horário atual, quanto tempo resta e a rotina do dia em ordem. É aqui que você marca o que fez.' }, // ALTERE AQUI A EXPLICAÇÃO E A CAPTURA DE HOJE
-      { rotulo: 'Planejar', caminho: '/imagens/demo-planejar.jpg', descricao: 'Tela Planejar, com os horários do dia e o formulário de atividade.', texto: 'Escolha o dia e clique em um horário para criar a atividade, com categoria, tipo fixo ou flexível, repetição e etapas.' }, // ALTERE AQUI A EXPLICAÇÃO E A CAPTURA DE PLANEJAR
+      { rotulo: 'Planejar', caminho: '/imagens/demo-planejar.jpg', descricao: 'Tela Planejar, com os horários do dia e o formulário de atividade.', texto: 'Escolha o dia e adicione o início, o término e a atividade, com categoria, tipo fixo ou flexível, repetição e etapas.' }, // ALTERE AQUI A EXPLICAÇÃO E A CAPTURA DE PLANEJAR
       { rotulo: 'Semana', caminho: '/imagens/demo-semana.jpg', descricao: 'Tela Semana, com as atividades distribuídas por dia e hora.', texto: 'Mostra os sete dias lado a lado e o quanto foi cumprido em cada um.' }, // ALTERE AQUI A EXPLICAÇÃO E A CAPTURA DE SEMANA
       { rotulo: 'Repetições', caminho: '/imagens/demo-repeticoes.jpg', descricao: 'Tela Repetições, com a lista de ações que se repetem.', texto: 'Lista as ações que se repetem, com a regra e o horário de cada uma. Daqui você altera ou encerra uma repetição.' }, // ALTERE AQUI A EXPLICAÇÃO E A CAPTURA DE REPETIÇÕES
-      { rotulo: 'Inbox', caminho: '/imagens/demo-inbox.jpg', descricao: 'Tela Inbox, com atividades sem horário.', texto: 'Guarda o que ainda não tem horário, com a duração estimada. O Plannio procura horários livres para encaixar cada item.' }, // ALTERE AQUI A EXPLICAÇÃO E A CAPTURA DA INBOX
       { rotulo: 'Progresso', caminho: '/imagens/demo-progresso.jpg', descricao: 'Tela Progresso, com a ofensiva, o cumprido por dia e o tempo por categoria.', texto: 'Reúne a ofensiva atual e a maior, o percentual cumprido por dia, o tempo por categoria e o histórico de alterações.' }, // ALTERE AQUI A EXPLICAÇÃO E A CAPTURA DE PROGRESSO
       { rotulo: 'Configurações', caminho: '/imagens/demo-configuracoes.jpg', descricao: 'Tela Configurações, com categorias, horário do dia, tema e conta.', texto: 'Define as categorias com cor e meta semanal, o horário do dia, o tema claro ou escuro e os dados da conta.' }, // ALTERE AQUI A EXPLICAÇÃO E A CAPTURA DE CONFIGURAÇÕES
     ],
@@ -87,7 +86,7 @@ export const TEXTOS = {
     rotulo: 'Passo a passo', // ALTERE AQUI O RÓTULO DA SEÇÃO DE PASSOS
     titulo: 'O dia a dia no Plannio.', // ALTERE AQUI O TÍTULO DA SEÇÃO DE PASSOS
     passos: [
-      { titulo: 'Preencha as horas', texto: 'Em Planejar, escolha um dia, clique em um horário livre e escreva o que vai fazer.' }, // ALTERE AQUI O PRIMEIRO PASSO
+      { titulo: 'Preencha as horas', texto: 'Em Planejar, escolha um dia, adicione o início, o término e o que vai fazer.' }, // ALTERE AQUI O PRIMEIRO PASSO
       { titulo: 'Marque o que se repete', texto: 'Uma ação pode valer só naquele dia, todos os dias, em dias úteis, em dias escolhidos ou em um intervalo seu.' }, // ALTERE AQUI O SEGUNDO PASSO
       { titulo: 'Siga a tela Hoje', texto: 'Ela mostra a atividade do horário atual, quanto tempo resta e o que vem depois.' }, // ALTERE AQUI O TERCEIRO PASSO
       { titulo: 'Marque o que fez', texto: 'Uma caixa registra a atividade como concluída. Ela também pode ficar como parcial, não realizada ou adiada.' }, // ALTERE AQUI O QUARTO PASSO
@@ -106,13 +105,12 @@ export const TEXTOS = {
     rotulo: 'As regras', // ALTERE AQUI O RÓTULO DA SEÇÃO DE REGRAS
     titulo: 'Como o Plannio decide.', // ALTERE AQUI O TÍTULO DA SEÇÃO DE REGRAS
     // Cada card: titulo, texto, largo (true ocupa mais colunas) e peca (ilustração:
-    // 'opcoes', 'quadrados', 'metas', 'dias', 'faixa', 'inbox' ou null). A ordem aqui é a da página.
+    // 'opcoes', 'quadrados', 'metas', 'dias', 'faixa' ou null). A ordem aqui é a da página.
     cards: [
       { titulo: 'Reorganizar', texto: 'A busca tenta um horário livre no dia, depois move atividades flexíveis para mais tarde e, por fim, olha os próximos sete dias. Nada é salvo até você confirmar.', largo: true, peca: 'opcoes' }, // ALTERE AQUI O CARD DE REORGANIZAR
       { titulo: 'Ofensiva', texto: 'Um dia conta quando tudo o que ficou nele foi concluído. Dias sem atividades não somam nem quebram a sequência.', largo: false, peca: 'quadrados' }, // ALTERE AQUI O CARD DA OFENSIVA
-      { titulo: 'Metas por categoria', texto: 'São horas por semana. O tempo conta pelo horário real, quando informado, ou pela duração planejada.', largo: false, peca: 'metas' }, // ALTERE AQUI O CARD DE METAS
+      { titulo: 'Metas por categoria', texto: 'São horas por semana. O tempo conta pelo início e término informados ou pela duração planejada.', largo: false, peca: 'metas' }, // ALTERE AQUI O CARD DE METAS
       { titulo: 'Repetições', texto: 'Alterar este e os próximos não muda o passado e mantém os dias já alterados individualmente.', largo: false, peca: 'dias' }, // ALTERE AQUI O CARD DE REPETIÇÕES
-      { titulo: 'Inbox', texto: 'Encaixar um item usa só horários livres e não move outras atividades.', largo: false, peca: 'inbox' }, // ALTERE AQUI O CARD DA INBOX
       { titulo: 'A faixa do dia', texto: 'Mostra o que já passou, a atividade atual e o que vem depois.', largo: true, peca: 'faixa' }, // ALTERE AQUI O CARD DA FAIXA DO DIA
       { titulo: 'Fixo e flexível', texto: 'Um compromisso fixo só muda por edição manual. Uma atividade flexível pode receber novos horários.', largo: false, peca: null }, // ALTERE AQUI O CARD DE FIXO E FLEXÍVEL
     ],
@@ -169,7 +167,7 @@ export const DADOS_EXEMPLO = {
     { inicio: 1350, fim: 1380, nome: 'Dormir', categoria: 'Pessoal' }, // ALTERE AQUI A ATIVIDADE DAS 22:30
   ],
 
-  menuDoApp: ['Hoje', 'Planejar', 'Semana', 'Repetições', 'Inbox', 'Progresso', 'Configurações'], // ALTERE AQUI OS ITENS DO MENU DA TELA DO APP
+  menuDoApp: ['Hoje', 'Planejar', 'Semana', 'Repetições', 'Progresso', 'Configurações'], // ALTERE AQUI OS ITENS DO MENU DA TELA DO APP
 
   ofensiva: {
     dias: 12, // ALTERE AQUI O NÚMERO DA OFENSIVA MOSTRADO
@@ -184,7 +182,7 @@ export const DADOS_EXEMPLO = {
     { rotulo: 'Saúde', valor: '3h de 4h30', porcentagem: 67 }, // ALTERE AQUI A SEGUNDA META
   ],
 
-  inbox: ['Comprar caderno', 'Ligar para o dentista'], // ALTERE AQUI OS ITENS DO CARD FLUTUANTE INBOX
+  hoje: { feitas: 5, total: 9 }, // ALTERE AQUI O CARD FLUTUANTE DO DIA: CONCLUÍDAS E TOTAL
 
   diasDaSemana: [
     { letra: 'S', ativo: true }, { letra: 'T', ativo: true }, { letra: 'Q', ativo: true }, { letra: 'Q', ativo: true }, { letra: 'S', ativo: true }, { letra: 'S', ativo: false }, { letra: 'D', ativo: false }, // ALTERE AQUI OS DIAS ACESOS NO CARD DE REPETIÇÕES
@@ -266,9 +264,9 @@ export const ANIMACOES = {
     intervalo: 0.14, // ALTERE AQUI O INTERVALO ENTRE OS CARDS FLUTUANTES
     deslocamento: 40, // ALTERE AQUI QUANTOS PIXELS OS CARDS SOBEM AO ENTRAR
     subidaOfensiva: -130, // ALTERE AQUI O QUANTO O CARD OFENSIVA SOBE AO ROLAR, EM %
-    subidaInbox: -70, // ALTERE AQUI O QUANTO O CARD INBOX SOBE AO ROLAR, EM %
+    subidaDia: -70, // ALTERE AQUI O QUANTO O CARD DO DIA SOBE AO ROLAR, EM %
     forcaMouseOfensiva: 1.5, // ALTERE AQUI O QUANTO O CARD OFENSIVA SEGUE O MOUSE. 0 DESLIGA
-    forcaMouseInbox: 2.4, // ALTERE AQUI O QUANTO O CARD INBOX SEGUE O MOUSE. 0 DESLIGA
+    forcaMouseDia: 2.4, // ALTERE AQUI O QUANTO O CARD DO DIA SEGUE O MOUSE. 0 DESLIGA
     alcanceMouseX: 22, // ALTERE AQUI O ALCANCE HORIZONTAL DO MOVIMENTO COM O MOUSE, EM PIXELS
     alcanceMouseY: 16, // ALTERE AQUI O ALCANCE VERTICAL DO MOVIMENTO COM O MOUSE, EM PIXELS
     duracaoMouse: 1, // ALTERE AQUI A SUAVIDADE COM QUE OS CARDS SEGUEM O MOUSE

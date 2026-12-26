@@ -45,6 +45,5 @@ describe('API de demonstração', () => {
     expect((await api('/streak', { query: { today: now.date } })).current).toBe(12);
     const hoje = await api('/activities', { query: { from: now.date, to: now.date, nowDate: now.date } });
     expect(hoje.map((a) => a.name)).toContain('Hora de estudar');
-    expect(await api('/inbox')).toHaveLength(2);
   });
 });

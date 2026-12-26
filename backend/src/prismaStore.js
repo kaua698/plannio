@@ -4,7 +4,7 @@ import { AppError, MESSAGES } from '@plannio/shared/core/errors';
 // Store do PostgreSQL com a mesma interface do store em memória (shared/src/core/memoryStore.js).
 const MODELS = {
   users: 'user', categories: 'category', routines: 'routine', activities: 'activity', steps: 'activityStep', changes: 'changeRecord',
-  sessions: 'session',
+  sessions: 'session', dayNotes: 'dayNote', subjects: 'subject', topics: 'topic', reviews: 'review', chains: 'chain', chainLogs: 'chainLog',
 };
 const READONLY = new Set(['id', 'createdAt', 'updatedAt']);
 const RETRIES = 9;

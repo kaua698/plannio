@@ -5,7 +5,7 @@ const d = new Date();
 const HOJE = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const NOW = { date: HOJE, minutes: 14 * 60 + 20 };
 const SENHA = 'senha-de-teste-e2e';
-const AREAS = ['/hoje', '/planejar', '/semana', '/repeticoes', '/inbox', '/progresso', '/configuracoes'];
+const AREAS = ['/hoje', '/planejar', '/semana', '/repeticoes', '/progresso', '/configuracoes'];
 const RESTO_DO_DIA = [
   ['Inglês', 930, 990], ['Organizar o quarto', 990, 1020], ['Academia', 1020, 1110, { isFixed: true }], ['Jantar', 1170, 1200], ['Dormir', 1350, 1380],
 ];
@@ -77,7 +77,7 @@ test('a landing page não rola para o lado em 360 px', async ({ page, viewport }
 test('fluxo principal: planejar, ver o agora, marcar, reorganizar e manter após recarregar', async ({ page }) => {
   await criaConta(page);
   await page.getByRole('link', { name: '+ Nova atividade' }).click();
-  await page.getByRole('button', { name: '+ O que vai fazer? às 06:00' }).click();
+  await page.getByRole('button', { name: 'Adicionar horário' }).click();
   const form = page.getByRole('form', { name: 'O que vai fazer?' });
   await form.getByLabel('Nome').fill('Hora de estudar');
   await form.getByLabel('Início').fill('14:00');
@@ -170,13 +170,15 @@ test('planejar e reorganizar só pelo teclado', async ({ page, viewport, browser
 
   await tabAte(page, page.getByRole('link', { name: '+ Nova atividade' }));
   await page.keyboard.press('Enter');
-  const vaga = page.getByRole('button', { name: '+ O que vai fazer? às 06:00' });
+  const vaga = page.getByRole('button', { name: 'Adicionar horário' });
   await expect(vaga).toBeVisible();
   await tabAte(page, vaga);
   await page.keyboard.press('Enter');
   const form = page.getByRole('form', { name: 'O que vai fazer?' });
   await tabAte(page, form.getByLabel('Nome'));
   await page.keyboard.type('Acordar');
+  await form.getByLabel('Início').fill('06:00');
+  await form.getByLabel('Término').fill('06:30');
   await tabAte(page, form.getByRole('button', { name: 'Salvar no dia' }));
   await page.keyboard.press('Enter');
   await expect(page.getByRole('region', { name: 'Dia escolhido' }).getByRole('button', { name: /Acordar/ })).toBeVisible();
@@ -187,7 +189,7 @@ test('em alto contraste, os controles continuam identificáveis', async ({ page,
   await criaConta(page);
   await page.emulateMedia({ forcedColors: 'active' });
   await page.goto('/planejar');
-  await page.getByRole('button', { name: '+ O que vai fazer? às 06:00' }).click();
+  await page.getByRole('button', { name: 'Adicionar horário' }).click();
   for (const alvo of [page.getByRole('form', { name: 'O que vai fazer?' }).getByLabel('Nome'), page.getByRole('button', { name: 'Copiar de outro dia' }), page.getByRole('form', { name: 'O que vai fazer?' })]) {
     const borda = await alvo.evaluate((el) => { const s = getComputedStyle(el); return { style: s.borderTopStyle, width: parseFloat(s.borderTopWidth) }; });
     expect(borda.style).not.toBe('none');

@@ -37,22 +37,53 @@ describe('tela Semana', () => {
     await api(`/activities/${feito.id}/status`, { method: 'POST', body: { status: 'DONE' } });
     abre('/semana');
     const grade = await screen.findByRole('region', { name: 'Semana' });
-    const cabecalhos = within(grade).getAllByRole('columnheader').slice(1);
-    expect(cabecalhos.map((c) => c.textContent.slice(0, 3))).toEqual(['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']);
-    expect(await within(cabecalhos[0]).findByText('100%')).toBeInTheDocument();
-    expect(within(cabecalhos[2]).getByText('1 de 2')).toBeInTheDocument();
-    expect(cabecalhos[2]).toHaveAttribute('aria-current', 'date');
+    const dias = within(grade).getAllByRole('columnheader');
+    expect(dias.map((c) => c.textContent.slice(0, 3))).toEqual(['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']);
+    expect(await within(dias[0]).findByText('100%')).toBeInTheDocument();
+    expect(within(dias[2]).getByText('1 de 2')).toBeInTheDocument();
+    expect(dias[2]).toHaveAttribute('aria-current', 'date');
   });
 
-  test('a grade vai de 06h a 23h e se estende para uma atividade às 05:30', async () => {
+  test('é um bloco só: horários cadastrados à esquerda e os dias lado a lado', async () => {
+    await cria('Feito', HOJE, 420, 450);
+    await cria('Por fazer', HOJE, 900, 930);
     abre('/semana');
     const grade = await screen.findByRole('region', { name: 'Semana' });
-    expect(within(grade).getByText('06h')).toBeInTheDocument();
-    expect(within(grade).getByText('23h')).toBeInTheDocument();
-    expect(within(grade).queryByText('05h')).not.toBeInTheDocument();
+    expect(await within(grade).findByRole('rowheader', { name: '07:00 às 07:30' })).toBeInTheDocument();
+    expect(within(grade).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['07:00 às 07:30', '15:00 às 15:30']);
+    expect(within(grade).getAllByRole('table')).toHaveLength(1);
+  });
+
+  test('sem atividades, mostra só os dias, sem horários nem linhas', async () => {
+    abre('/semana');
+    const grade = await screen.findByRole('region', { name: 'Semana' });
+    expect(await screen.findByText('Nenhuma atividade nesta semana')).toBeInTheDocument();
+    expect(within(grade).getAllByRole('columnheader')).toHaveLength(7);
+    expect(within(grade).getAllByRole('row')).toHaveLength(1);
+    expect(within(grade).queryByRole('rowheader')).not.toBeInTheDocument();
+    expect(grade.textContent).not.toMatch(/\d{2}:\d{2}|\d{2}h/);
+  });
+
+  test('uma atividade aparece na linha do próprio horário e na coluna do próprio dia', async () => {
     await cria('Acordar cedo', '2026-11-05', 330, 360);
-    window.dispatchEvent(new Event('plannio:changed'));
-    expect(await within(grade).findByText('05h')).toBeInTheDocument();
+    abre('/semana');
+    const grade = await screen.findByRole('region', { name: 'Semana' });
+    const bloco = await within(grade).findByRole('button', { name: /Acordar cedo/ });
+    const linha = bloco.closest('tr');
+    expect(within(linha).getByRole('rowheader')).toHaveTextContent('05:30 às 06:00');
+    expect(within(linha).getAllByRole('cell')[3]).toContainElement(bloco);
+    expect(grade.textContent.match(/\d{2}:\d{2}/g)).toEqual(['05:30', '06:00']);
+    expect(screen.queryByText('Nenhuma atividade nesta semana')).not.toBeInTheDocument();
+  });
+
+  test('dias com o mesmo horário dividem a mesma linha', async () => {
+    await cria('Acordar', '2026-11-05', 390, 420);
+    await cria('Acordar', '2026-11-06', 390, 420);
+    abre('/semana');
+    const grade = await screen.findByRole('region', { name: 'Semana' });
+    await within(grade).findAllByRole('button', { name: /Acordar/ });
+    expect(within(grade).getAllByRole('row')).toHaveLength(2);
+    expect(within(grade).getAllByRole('button', { name: /Acordar/ })).toHaveLength(2);
   });
 
   test('blocos de 30 minutos mostram o nome, e a navegação troca a semana', async () => {

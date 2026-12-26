@@ -37,6 +37,9 @@ async function entra(page, email, senha) {
 
 async function sai(page) {
   await page.goto('/configuracoes');
+  await page.getByRole('region', { name: 'Perfil' }).waitFor();
+  const menu = page.getByRole('button', { name: 'Menu' });
+  if (await menu.isVisible()) await menu.click();
   await page.getByRole('button', { name: 'Sair' }).click();
   await expect(page).toHaveURL(/\/login$/);
 }
@@ -126,7 +129,7 @@ test.describe('C. login, sessão e logout', () => {
     await expect(page.getByRole('alert')).toHaveText('E-mail ou senha incorretos.');
   });
 
-  for (const rota of ['/hoje', '/planejar', '/semana', '/repeticoes', '/inbox', '/progresso', '/configuracoes']) {
+  for (const rota of ['/hoje', '/planejar', '/semana', '/repeticoes', '/progresso', '/configuracoes']) {
     test(`sem sessão, ${rota} leva ao login`, async ({ page }) => {
       await page.goto(rota);
       await expect(page).toHaveURL(/\/login$/);
@@ -156,9 +159,9 @@ test.describe('D. segurança', () => {
     const res = await page.request.post('/api/activities', { data: { name: carga, date: hoje, startMinutes: 600, endMinutes: 660, now: { date: hoje, minutes: 480 } } });
     expect(res.status()).toBe(201);
     await page.goto('/hoje');
-    await expect(page.getByText(carga).first()).toBeVisible();
+    await expect(page.getByRole('main').getByText(carga).first()).toBeVisible();
     await page.goto('/configuracoes');
-    await expect(page.getByText(carga).first()).toBeVisible();
+    await expect(page.getByRole('main').getByText(carga).first()).toBeVisible();
     expect(await page.locator('img[src="x"]').count()).toBe(0);
     expect(alertas).toBe(0);
   });
@@ -229,10 +232,10 @@ test.describe('E. geral', () => {
 
   test('as áreas abrem sem erro no console', async ({ page }) => {
     const erros = [];
-    page.on('console', (m) => { if (m.type() === 'error') erros.push(m.text()); });
+    page.on('console', (m) => { if (m.type() === 'error' && !/downloadable font: download failed.*status=2152398850/.test(m.text())) erros.push(m.text()); });
     page.on('pageerror', (e) => erros.push(e.message));
     await cadastra(page);
-    for (const rota of ['/hoje', '/planejar', '/semana', '/repeticoes', '/inbox', '/progresso', '/configuracoes']) {
+    for (const rota of ['/hoje', '/planejar', '/semana', '/repeticoes', '/progresso', '/configuracoes']) {
       await page.goto(rota);
       await expect(page.getByRole('main')).toBeVisible();
       await page.waitForLoadState('networkidle');

@@ -58,3 +58,21 @@ describe('tela Progresso', () => {
     expect(await screen.findByText('Nada planejado nesta semana ainda.')).toBeInTheDocument();
   });
 });
+
+describe('constância (mapa, escudos, horários e hábitos)', () => {
+  test('mostra o mapa de 26 semanas, os escudos, os melhores horários e os hábitos rumo aos 66 dias', async () => {
+    await api('/auth/demo', { method: 'POST', body: { now: { date: HOJE, minutes: 860 } } });
+    abre();
+    const mapa = await screen.findByRole('region', { name: 'Mapa de constância' });
+    expect(within(mapa).getAllByRole('listitem')).toHaveLength(182);
+    expect(within(mapa).getByRole('listitem', { name: /^2026-11-03: / })).toBeInTheDocument();
+    const topo = screen.getByRole('region', { name: 'Resumo' });
+    expect(topo).toHaveTextContent(/Escudos\d/);
+    expect(topo).toHaveTextContent(/Concluídas até agora\d+ de \d+/);
+    const horarios = screen.getByRole('region', { name: 'Seus melhores horários' });
+    expect(within(horarios).getByText('Manhã')).toBeInTheDocument();
+    const habitos = screen.getByRole('region', { name: 'Rumo ao automático' });
+    expect(within(habitos).getAllByRole('listitem').length).toBeGreaterThan(0);
+    expect(habitos).toHaveTextContent('/ 66');
+  });
+});

@@ -4,7 +4,7 @@ import { api } from '../services/api.js';
 import { optionLabel } from '../lib/labels.js';
 import { formatDuration, formatMinutes } from '../lib/time.js';
 
-const E1 = 'Não encontramos um horário livre nos próximos dias. Você pode escolher outro dia ou guardar na Inbox.';
+const E1 = 'Não encontramos um horário livre nos próximos dias. Você pode escolher outro dia.';
 const E2 = 'Sua agenda mudou enquanto você decidia. Atualizamos as opções.';
 const E3 = 'Não foi possível salvar. Verifique sua conexão.';
 const E5 = 'Esta atividade não foi encontrada.';
@@ -65,10 +65,6 @@ export default function ReorganizeDialog({ activity, now, onClose, onChanged, re
     } finally { busyRef.current = false; setBusy(false); }
   };
 
-  const toInbox = async () => {
-    try { await request(`/activities/${activity.id}/inbox`, { method: 'POST', body: { now } }); onChanged(); onClose(); } catch (e) { setNotice(e.message); }
-  };
-
   const select = (i) => { setChoice(i); requestRef.current = null; };
   const options = data?.options || [];
   return (
@@ -95,7 +91,6 @@ export default function ReorganizeDialog({ activity, now, onClose, onChanged, re
       <div className="foot">
         {!gone ? (
           <div className="row-gap">
-            <button type="button" className="ghost" onClick={toInbox}>Guardar na Inbox</button>
             {data && options.length === 0 && (
               <button type="button" className="ghost" onClick={() => { onClose(); navigate('/planejar', { state: { date: activity.date, item: activity } }); }}>Escolher outro dia</button>
             )}

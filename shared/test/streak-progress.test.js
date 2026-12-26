@@ -7,24 +7,45 @@ const dia = (date, total, done) => ({ date, total, done });
 
 describe('computeStreak (exemplos da seção 6 da spec)', () => {
   test('dois dias cumpridos e hoje em andamento', () => {
-    expect(computeStreak([dia('2026-11-02', 9, 9), dia('2026-11-03', 8, 8), dia(HOJE, 11, 5)], HOJE)).toEqual({ current: 2, best: 2 });
+    expect(computeStreak([dia('2026-11-02', 9, 9), dia('2026-11-03', 8, 8), dia(HOJE, 11, 5)], HOJE)).toMatchObject({ current: 2, best: 2 });
   });
   test('hoje cumprido soma um', () => {
-    expect(computeStreak([dia('2026-11-02', 9, 9), dia('2026-11-03', 8, 8), dia(HOJE, 11, 11)], HOJE)).toEqual({ current: 3, best: 3 });
+    expect(computeStreak([dia('2026-11-02', 9, 9), dia('2026-11-03', 8, 8), dia(HOJE, 11, 11)], HOJE)).toMatchObject({ current: 3, best: 3 });
   });
   test('dia vazio não soma nem quebra', () => {
-    expect(computeStreak([dia('2026-11-02', 9, 9), dia('2026-11-03', 0, 0), dia(HOJE, 4, 0)], HOJE)).toEqual({ current: 1, best: 1 });
+    expect(computeStreak([dia('2026-11-02', 9, 9), dia('2026-11-03', 0, 0), dia(HOJE, 4, 0)], HOJE)).toMatchObject({ current: 1, best: 1 });
   });
   test('um dia incompleto quebra a sequência', () => {
-    expect(computeStreak([dia('2026-11-01', 3, 3), dia('2026-11-02', 9, 8), dia('2026-11-03', 8, 8)], HOJE)).toEqual({ current: 1, best: 1 });
+    expect(computeStreak([dia('2026-11-01', 3, 3), dia('2026-11-02', 9, 8), dia('2026-11-03', 8, 8)], HOJE)).toMatchObject({ current: 1, best: 1 });
   });
   test('maior ofensiva guarda uma sequência antiga', () => {
     const antigos = ['2026-10-20', '2026-10-21', '2026-10-22', '2026-10-23'].map((d) => dia(d, 2, 2));
-    expect(computeStreak([...antigos, dia('2026-10-24', 2, 1), dia('2026-11-03', 2, 2)], HOJE)).toEqual({ current: 1, best: 4 });
+    expect(computeStreak([...antigos, dia('2026-10-24', 2, 1), dia('2026-11-03', 2, 2)], HOJE)).toMatchObject({ current: 1, best: 4 });
   });
   test('sem histórico, tudo zero, e dias futuros são ignorados', () => {
-    expect(computeStreak([], HOJE)).toEqual({ current: 0, best: 0 });
-    expect(computeStreak([dia('2026-11-05', 3, 3)], HOJE)).toEqual({ current: 0, best: 0 });
+    expect(computeStreak([], HOJE)).toMatchObject({ current: 0, best: 0 });
+    expect(computeStreak([dia('2026-11-05', 3, 3)], HOJE)).toMatchObject({ current: 0, best: 0 });
+  });
+});
+
+describe('escudo da ofensiva (nunca falhe dois dias seguidos)', () => {
+  const seguidos = (inicio, n) => Array.from({ length: n }, (_, i) => dia(`2026-10-${String(inicio + i).padStart(2, '0')}`, 2, 2));
+  test('7 dias completos seguidos dão 1 escudo, e 14 dão 2 (no máximo 2)', () => {
+    expect(computeStreak(seguidos(1, 7), '2026-10-07').shields).toBe(1);
+    expect(computeStreak(seguidos(1, 21), '2026-10-21').shields).toBe(2);
+    expect(computeStreak(seguidos(1, 6), '2026-10-06').shields).toBe(0);
+  });
+  test('um dia ruim gasta o escudo e a ofensiva continua, sem contar o dia ruim', () => {
+    const dias = [...seguidos(1, 7), dia('2026-10-08', 3, 1), dia('2026-10-09', 2, 2)];
+    expect(computeStreak(dias, '2026-10-09')).toEqual({ current: 8, best: 8, shields: 0, shielded: ['2026-10-08'] });
+  });
+  test('sem escudo, dois dias ruins seguidos zeram', () => {
+    const dias = [...seguidos(1, 7), dia('2026-10-08', 3, 1), dia('2026-10-09', 3, 1), dia('2026-10-10', 2, 2)];
+    expect(computeStreak(dias, '2026-10-10')).toMatchObject({ current: 1, best: 7, shields: 0 });
+  });
+  test('hoje incompleto não gasta escudo', () => {
+    const dias = [...seguidos(1, 7), dia('2026-10-08', 3, 1)];
+    expect(computeStreak(dias, '2026-10-08')).toEqual({ current: 7, best: 7, shields: 1, shielded: [] });
   });
 });
 

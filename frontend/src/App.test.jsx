@@ -32,12 +32,12 @@ describe('contas e navegação', () => {
     await user.click(screen.getByRole('button', { name: 'Criar conta' }));
     expect(await screen.findByText('A senha precisa ter pelo menos 8 caracteres.')).toBeInTheDocument();
   });
-  test('o menu mostra as 7 áreas e marca a atual', async () => {
+  test('o menu mostra as 8 áreas e marca a atual', async () => {
     await cadastra();
     abre('/semana');
     const nav = await screen.findByRole('navigation', { name: 'Principal' });
     const links = within(nav).getAllByRole('link');
-    expect(links.map((l) => l.textContent)).toEqual(['Hoje', 'Planejar', 'Semana', 'Repetições', 'Inbox', 'Progresso', 'Configurações']);
+    expect(links.map((l) => l.textContent)).toEqual(['Hoje', 'Planejar', 'Semana', 'Repetições', 'Estudos', 'Foco', 'Progresso', 'Configurações']);
     expect(within(nav).getByRole('link', { name: 'Semana' })).toHaveAttribute('aria-current', 'page');
   });
   test('o botão de menu abre e fecha a navegação no celular', async () => {

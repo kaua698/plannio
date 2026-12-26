@@ -19,13 +19,9 @@ export const API_ROUTES = [
   ['DELETE', '/activities/:id', ({ store, uid, p, b }) => none(core.deleteActivity(store, uid, p.id, b, b.now)), 204],
   ['POST', '/activities/:id/status', ({ store, uid, p, b }) => core.setStatus(store, uid, p.id, b)],
   ['PATCH', '/activities/:id/steps/:stepId', ({ store, uid, p, b }) => core.setStep(store, uid, p.id, p.stepId, b)],
-  ['POST', '/activities/:id/inbox', ({ store, uid, p, b }) => core.sendToInbox(store, uid, p.id, b.now)],
   ['POST', '/activities/:id/suggestions', ({ store, uid, p, b }) => core.getSuggestions(store, uid, p.id, b)],
   ['POST', '/activities/:id/apply', ({ store, uid, p, b }) => core.applyOption(store, uid, p.id, b)],
 
-  ['GET', '/inbox', ({ store, uid }) => core.listInbox(store, uid)],
-  ['POST', '/inbox/:id/suggestions', ({ store, uid, p, b }) => core.inboxSuggestions(store, uid, p.id, b)],
-  ['POST', '/inbox/:id/schedule', ({ store, uid, p, b }) => core.scheduleInbox(store, uid, p.id, b)],
   ['POST', '/days/:date/copy', ({ store, uid, p, b }) => core.copyDay(store, uid, p.date, b, b.now)],
 
   ['GET', '/routines', ({ store, uid }) => core.listRoutines(store, uid)],
@@ -38,6 +34,23 @@ export const API_ROUTES = [
   ['GET', '/progress', ({ store, uid, q }) => core.getProgress(store, uid, { ...q, minutes: toInt(q.minutes) })],
   ['GET', '/history', ({ store, uid, q }) => core.listHistory(store, uid, q)],
   ['DELETE', '/history/:id', ({ store, uid, p }) => none(core.deleteHistory(store, uid, p.id)), 204],
+
+  ['GET', '/days/:date/note', ({ store, uid, p }) => core.getDayNote(store, uid, p.date)],
+  ['PATCH', '/days/:date/note', ({ store, uid, p, b }) => core.saveDayNote(store, uid, p.date, b)],
+
+  ['GET', '/studies', ({ store, uid, q }) => core.listStudies(store, uid, q)],
+  ['POST', '/subjects', ({ store, uid, b }) => core.createSubject(store, uid, b), 201],
+  ['DELETE', '/subjects/:id', ({ store, uid, p }) => none(core.deleteSubject(store, uid, p.id)), 204],
+  ['POST', '/topics', ({ store, uid, b }) => core.recordStudy(store, uid, b), 201],
+  ['POST', '/reviews/:id', ({ store, uid, p, b }) => core.answerReview(store, uid, p.id, b)],
+
+  ['GET', '/chains', ({ store, uid, q }) => core.listChains(store, uid, q)],
+  ['POST', '/chains', ({ store, uid, b }) => core.createChain(store, uid, b), 201],
+  ['DELETE', '/chains/:id', ({ store, uid, p }) => none(core.deleteChain(store, uid, p.id)), 204],
+  ['POST', '/chains/:id/log', ({ store, uid, p, b }) => core.logChain(store, uid, p.id, b)],
+
+  ['GET', '/consistency', ({ store, uid, q }) => core.getConsistency(store, uid, q)],
+  ['GET', '/week-review', ({ store, uid, q }) => core.getWeekReview(store, uid, q)],
 ].map(([method, path, run, status = 200]) => ({
   method,
   path,

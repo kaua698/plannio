@@ -16,7 +16,7 @@ const pub = (r) => ({
   id: r.id, name: r.name, description: r.description ?? null, categoryId: r.categoryId ?? null, priority: r.priority ?? null,
   isFixed: Boolean(r.isFixed), startMinutes: r.startMinutes, endMinutes: r.endMinutes, steps: r.steps || [],
   frequency: r.frequency, weekdays: r.weekdays || [], intervalValue: r.intervalValue ?? null, intervalUnit: r.intervalUnit ?? null,
-  startDate: r.startDate, endDate: r.endDate ?? null, cancelledFrom: r.cancelledFrom ?? null,
+  startDate: r.startDate, endDate: r.endDate ?? null, cancelledFrom: r.cancelledFrom ?? null, seriesId: r.seriesId ?? r.id,
 });
 
 const loadRoutine = async (tx, userId, id) => {
@@ -54,12 +54,7 @@ export async function ensureOccurrences(tx, userId, untilDate) {
         .map((a) => a.occurrenceDate));
       for (const date of dates) {
         if (existing.has(date)) continue;
-        const a = await tx.activities.insert({
-          userId, name: r.name, description: r.description ?? null, categoryId: r.categoryId ?? null, priority: r.priority ?? null,
-          isFixed: Boolean(r.isFixed), date, startMinutes: r.startMinutes, endMinutes: r.endMinutes, estimatedMinutes: null,
-          status: 'PENDING', actualStart: null, actualEnd: null, routineId: r.id, occurrenceDate: date, exceptionKind: 'NONE', version: 1,
-        });
-        await replaceSteps(tx, a.id, r.steps || []);
+        await insertOccurrence(tx, userId, r, date);
       }
     }
     await tx.routines.update(r.id, { generatedUntil: untilDate });
@@ -67,24 +62,60 @@ export async function ensureOccurrences(tx, userId, untilDate) {
 }
 setEnsureOccurrences(ensureOccurrences);
 
-async function checkRoutineOverlaps(tx, userId, rule, now, excludeIds = []) {
+async function insertOccurrence(tx, userId, r, date, status = 'PENDING') {
+  const a = await tx.activities.insert({
+    userId, name: r.name, description: r.description ?? null, categoryId: r.categoryId ?? null, priority: r.priority ?? null,
+    isFixed: Boolean(r.isFixed), date, startMinutes: r.startMinutes, endMinutes: r.endMinutes, estimatedMinutes: null,
+    status, actualStart: null, actualEnd: null, routineId: r.id, occurrenceDate: date, exceptionKind: 'NONE', version: 1,
+  });
+  await replaceSteps(tx, a.id, r.steps || []);
+}
+
+async function checkRoutineOverlaps(tx, userId, rule, now, excludeIds = [], extraDate = null) {
   const from = rule.startDate > now.date ? rule.startDate : now.date;
   const to = addDays(from, OVERLAP_WINDOW_DAYS - 1);
   await ensureOccurrences(tx, userId, to);
   const found = [];
-  for (const date of occurrencesBetween(rule, from, to)) {
+  const extra = extraDate && extraDate >= now.date ? [extraDate] : [];
+  for (const date of [...extra, ...occurrencesBetween(rule, from, to)]) {
     const o = await findOverlaps(tx, userId, { date, start: rule.startMinutes, end: rule.endMinutes, excludeIds });
     found.push(...o.filter((x) => !excludeIds.includes(x.id)));
   }
   if (found.length) throw overlapError(found);
 }
 
-async function insertRoutine(tx, userId, template, rule) {
-  return tx.routines.insert({
+// Ocorrências criadas agora para dias que já passaram entram como concluídas, como uma atividade avulsa no passado.
+async function markNewPastDone(tx, userId, routineId, fromDate, now, existingIds) {
+  if (fromDate >= now.date) return;
+  await ensureOccurrences(tx, userId, addDays(now.date, -1));
+  const passadas = await tx.activities.findMany({ userId, routineId, occurrenceDate: { gte: fromDate, lt: now.date } });
+  for (const a of passadas) if (!existingIds.has(a.id) && a.status === 'PENDING') await tx.activities.update(a.id, { status: 'DONE' });
+}
+
+async function insertRoutine(tx, userId, template, rule, seriesId = null) {
+  const r = await tx.routines.insert({
     userId, ...template, frequency: rule.frequency, weekdays: rule.weekdays || [], intervalValue: rule.intervalValue ?? null,
     intervalUnit: rule.intervalUnit ?? null, startDate: rule.startDate, endDate: rule.endDate ?? null, generatedUntil: null, cancelledFrom: null,
+    seriesId,
   });
+  return seriesId ? r : tx.routines.update(r.id, { seriesId: r.id });
 }
+
+// Uma repetição pode ter vários trechos, criados a cada "este e os próximos". Repetições antigas, de antes
+// da coluna seriesId, usam o próprio id como série.
+const serieDe = (r) => r.seriesId ?? r.id;
+const cancelada = (r) => Boolean(r.cancelledFrom && r.cancelledFrom <= r.startDate);
+async function trechos(tx, userId, r) {
+  const sid = serieDe(r);
+  const lista = await tx.routines.findMany({ userId, seriesId: sid });
+  const raiz = lista.some((x) => x.id === sid) ? null : await tx.routines.findOne({ id: sid, userId });
+  const todos = [...lista, ...(raiz ? [raiz] : []), ...(lista.some((x) => x.id === r.id) || raiz?.id === r.id ? [] : [r])];
+  return todos.filter((x) => !cancelada(x)).sort((a, b) => (a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0));
+}
+const trechoDe = (serie, date, padrao) => [...serie].reverse().find((x) => x.startDate <= date) || padrao;
+const depoisDe = (serie, r, date) => serie.filter((x) => x.id !== r.id && x.startDate > date);
+const mudouHorario = (a, b) => a.startMinutes !== b.startMinutes || a.endMinutes !== b.endMinutes;
+const igual = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 export async function createRoutine(store, userId, input, now) {
   requireNow(now);
@@ -107,13 +138,17 @@ export async function createRoutine(store, userId, input, now) {
         steps: (input.steps || []).map((s) => (typeof s === 'string' ? s : s.text)).filter((s) => s && s.trim()) };
     }
     requireDate(startDate, 'startDate');
-    if (startDate < now.date) throw invalid({ startDate: 'A repetição precisa começar hoje ou depois.' });
     checkWithinTwoYears(startDate, now.date, 'startDate');
     const rule = { ...template, ...Object.fromEntries(RULE_KEYS.map((k) => [k, input[k] ?? null])), startDate };
     checkRule(rule);
-    if (!input.allowOverlap) await checkRoutineOverlaps(tx, userId, rule, now, source ? [source.id] : []);
+    // Criada num dia fora da regra (ex.: numa sexta, para seg e qua), a atividade continua no dia em que foi salva,
+    // como acontece ao transformar uma atividade avulsa.
+    const diaExtra = !source && occurrencesBetween(rule, startDate, startDate).length === 0 ? startDate : null;
+    if (!input.allowOverlap) await checkRoutineOverlaps(tx, userId, rule, now, source ? [source.id] : [], diaExtra);
     const r = await insertRoutine(tx, userId, template, rule);
+    if (diaExtra) await insertOccurrence(tx, userId, r, diaExtra, diaExtra < now.date ? 'DONE' : 'PENDING');
     if (source) await tx.activities.update(source.id, { routineId: r.id, occurrenceDate: source.date, exceptionKind: 'NONE', version: source.version + 1 });
+    await markNewPastDone(tx, userId, r.id, startDate, now, new Set(source ? [source.id] : []));
     return pub(r);
   });
 }
@@ -128,9 +163,15 @@ export async function getRoutine(store, userId, id) {
 }
 
 // "Este e os próximos": encerra a regra antiga na véspera e cria uma nova a partir de fromDate.
-async function splitInTx(tx, userId, r, fromDate, input, now) {
+// fromDate pode estar no passado: o dia editado e os dias que já passaram recebem a mudança e mantêm o status.
+// Nos trechos seguintes da mesma repetição: mudança de dias ou intervalo substitui todos eles; mudança de
+// nome, horário, descrição e afins é aplicada em cada um, mantendo os dias de cada trecho.
+async function splitInTx(tx, userId, r0, fromDate, input, now, { editedId = null, cascata = true } = {}) {
   requireDate(fromDate, 'fromDate');
-  if (fromDate < now.date) throw invalid({ fromDate: 'Mudanças valem de hoje em diante.' });
+  const serie = cascata ? await trechos(tx, userId, r0) : [r0];
+  const r = cascata ? trechoDe(serie, fromDate, r0) : r0;
+  const depois = cascata ? depoisDe(serie, r, fromDate) : [];
+  const mudaRegra = RULE_KEYS.some((k) => k in input);
   if (fromDate < r.startDate) throw invalid({ fromDate: 'Escolha uma data a partir do início da repetição.' });
   const stepErrors = {};
   if ('steps' in input) checkSteps(input.steps, stepErrors);
@@ -142,26 +183,61 @@ async function splitInTx(tx, userId, r, fromDate, input, now) {
   const template = Object.fromEntries(TEMPLATE_KEYS.map((k) => [k, k in data ? data[k] : r[k] ?? null]));
   if ('isFixed' in input) template.isFixed = Boolean(input.isFixed);
   template.steps = 'steps' in input ? (input.steps || []).map((s) => (typeof s === 'string' ? s : s.text)).filter(Boolean) : r.steps || [];
+  const fimDaSerie = mudaRegra && depois.length ? depois[depois.length - 1].endDate ?? null : r.endDate;
   const rule = { ...template, frequency: r.frequency, weekdays: r.weekdays, intervalValue: r.intervalValue, intervalUnit: r.intervalUnit,
-    endDate: r.endDate, ...Object.fromEntries(RULE_KEYS.filter((k) => k in input).map((k) => [k, input[k] ?? null])), startDate: fromDate };
+    endDate: fimDaSerie, ...Object.fromEntries(RULE_KEYS.filter((k) => k in input).map((k) => [k, input[k] ?? null])), startDate: fromDate };
   checkRule(rule);
 
   const dayBefore = addDays(fromDate, -1);
   await ensureOccurrences(tx, userId, dayBefore);
   const future = await tx.activities.findMany({ userId, routineId: r.id, occurrenceDate: { gte: fromDate } });
-  const keep = future.filter((a) => a.exceptionKind !== 'NONE' || a.status !== 'PENDING');
-  for (const a of future) if (!keep.includes(a)) await removeActivityInTx(tx, a);
+  if (mudaRegra) for (const x of depois) future.push(...await tx.activities.findMany({ userId, routineId: x.id, occurrenceDate: { gte: fromDate } }));
+  const naRegraNova = (a) => occurrencesBetween(rule, a.occurrenceDate, a.occurrenceDate).length > 0;
+  // Dias com registro no histórico são atualizados no lugar, para o registro não sumir junto com a linha.
+  const comHistorico = new Set((await tx.changes.findMany({ userId, activityId: { in: future.map((a) => a.id) } })).map((c) => c.activityId));
+  const inPlace = future.filter((a) => a.id === editedId
+    || (a.exceptionKind === 'NONE' && (a.occurrenceDate < now.date || comHistorico.has(a.id)) && (a.status !== 'PENDING' || naRegraNova(a))));
+  const keep = future.filter((a) => !inPlace.includes(a) && (a.exceptionKind !== 'NONE' || a.status !== 'PENDING'));
+  for (const a of future) if (!keep.includes(a) && !inPlace.includes(a)) await removeActivityInTx(tx, a);
   if (fromDate <= r.startDate) await tx.routines.update(r.id, { endDate: r.startDate, cancelledFrom: r.startDate });
   else await tx.routines.update(r.id, { endDate: dayBefore, generatedUntil: dayBefore });
-  if (!input.allowOverlap) await checkRoutineOverlaps(tx, userId, rule, now, keep.map((a) => a.id));
-  const next = await insertRoutine(tx, userId, template, rule);
+  if (mudaRegra) for (const x of depois) await tx.routines.update(x.id, { endDate: x.startDate, cancelledFrom: x.startDate });
+  if (!input.allowOverlap) await checkRoutineOverlaps(tx, userId, rule, now, [...keep, ...inPlace].map((a) => a.id));
+  const next = await insertRoutine(tx, userId, template, rule, serieDe(r));
   for (const a of keep) await tx.activities.update(a.id, { routineId: next.id });
+  for (const a of inPlace) {
+    const { steps, ...campos } = template;
+    const saved = await tx.activities.update(a.id, { ...campos, routineId: next.id, exceptionKind: 'NONE', version: a.version + 1 });
+    await replaceSteps(tx, a.id, steps);
+    if (a.id === editedId && mudouHorario(a, saved)) await recordChange(tx, a, saved, 'MANUAL_EDIT');
+  }
+  // Editada pela tela Repetições (sem um dia clicado): registra o primeiro dia que muda de horário.
+  if (cascata && !editedId && mudouHorario(r, template)) {
+    await ensureOccurrences(tx, userId, addDays(fromDate, OVERLAP_WINDOW_DAYS - 1));
+    const [primeiro] = (await tx.activities.findMany({ userId, routineId: next.id, occurrenceDate: { gte: fromDate } }))
+      .filter((a) => a.exceptionKind === 'NONE').sort((x, y) => (x.occurrenceDate < y.occurrenceDate ? -1 : 1));
+    if (primeiro) await recordChange(tx, { ...primeiro, startMinutes: r.startMinutes, endMinutes: r.endMinutes }, primeiro, 'MANUAL_EDIT');
+  }
+  await markNewPastDone(tx, userId, next.id, fromDate, now, new Set([...keep, ...inPlace].map((a) => a.id)));
+  if (!mudaRegra && depois.length) {
+    const mudou = Object.fromEntries([...TEMPLATE_KEYS, 'steps'].filter((k) => k in input && !igual(k === 'steps' ? template.steps : template[k], r[k])).map((k) => [k, input[k]]));
+    if (Object.keys(mudou).length) {
+      for (const x of depois) await splitInTx(tx, userId, x, x.startDate, { ...mudou, allowOverlap: true }, now, { cascata: false });
+    }
+  }
   return next;
 }
 
 export async function updateRoutine(store, userId, id, input, now) {
   requireNow(now);
   return store.transaction(async (tx) => pub(await splitInTx(tx, userId, await loadRoutine(tx, userId, id), input.fromDate, input, now)));
+}
+
+async function cancelSerieInTx(tx, userId, r0, fromDate) {
+  const serie = await trechos(tx, userId, r0);
+  const r = trechoDe(serie, fromDate, r0);
+  await cancelInTx(tx, userId, r, fromDate);
+  for (const x of depoisDe(serie, r, fromDate)) await cancelInTx(tx, userId, x, x.startDate);
 }
 
 async function cancelInTx(tx, userId, r, fromDate) {
@@ -177,22 +253,8 @@ export async function cancelRoutine(store, userId, id, { fromDate }, now) {
   return store.transaction(async (tx) => {
     const r = await loadRoutine(tx, userId, id);
     if (fromDate < now.date) throw invalid({ fromDate: 'Escolha hoje ou um dia futuro.' });
-    await cancelInTx(tx, userId, r, fromDate);
+    await cancelSerieInTx(tx, userId, r, fromDate);
     return pub(await tx.routines.findOne({ id }));
-  });
-}
-
-export async function sendToInbox(store, userId, id, now) {
-  requireNow(now);
-  return store.transaction(async (tx) => {
-    const a = await loadOwned(tx, userId, id);
-    const minutes = a.startMinutes != null ? a.endMinutes - a.startMinutes : a.estimatedMinutes ?? 30;
-    const saved = await tx.activities.update(a.id, {
-      date: null, startMinutes: null, endMinutes: null, isFixed: false, status: 'PENDING', estimatedMinutes: minutes,
-      exceptionKind: a.routineId ? 'DETACHED' : a.exceptionKind, version: a.version + 1,
-    });
-    if (a.date) await recordChange(tx, a, saved, 'MANUAL_EDIT');
-    return present(tx, saved);
   });
 }
 
@@ -209,7 +271,7 @@ setUpdateHook(async (tx, userId, a, input, now) => {
     return tx.activities.update(saved.id, { exceptionKind: 'CHANGED' });
   }
   const r = await loadRoutine(tx, userId, a.routineId);
-  const next = await splitInTx(tx, userId, r, a.occurrenceDate, input, now);
+  const next = await splitInTx(tx, userId, r, a.occurrenceDate, input, now, { editedId: a.id });
   await ensureOccurrences(tx, userId, a.occurrenceDate);
   return tx.activities.findOne({ userId, routineId: next.id, occurrenceDate: a.occurrenceDate })
     || tx.activities.findOne({ id: a.id });
@@ -220,7 +282,10 @@ setDeleteHook(async (tx, userId, a, scope) => {
   requireScope(scope);
   if (scope === 'this') return tx.activities.update(a.id, { exceptionKind: 'SKIPPED', version: a.version + 1 });
   const r = await loadRoutine(tx, userId, a.routineId);
-  return cancelInTx(tx, userId, r, a.occurrenceDate);
+  await cancelSerieInTx(tx, userId, r, a.occurrenceDate);
+  // "Este" inclui o próprio dia escolhido, mesmo que ele já tenha um status registrado.
+  const proprio = await tx.activities.findOne({ id: a.id });
+  if (proprio) await removeActivityInTx(tx, proprio);
 });
 
 export { occupies };

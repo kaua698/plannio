@@ -43,13 +43,12 @@ describe('ReorganizeDialog', () => {
     expect((await ativ(ids.ingles)).startMinutes).toBe(960);
   });
 
-  test('sem horário mostra E1, com outro dia e Inbox (CA10)', async () => {
+  test('sem horário mostra E1 e oferece escolher outro dia (CA10)', async () => {
     const vazio = vi.fn(async (path, opts) => (path.endsWith('/suggestions') ? { targetVersion: 1, options: [] } : api(path, opts)));
     comRota(<ReorganizeDialog activity={await ativ(ids.estudar)} now={now} onClose={() => {}} onChanged={() => {}} request={vazio} />);
-    expect(await screen.findByText('Não encontramos um horário livre nos próximos dias. Você pode escolher outro dia ou guardar na Inbox.')).toBeInTheDocument();
+    expect(await screen.findByText('Não encontramos um horário livre nos próximos dias. Você pode escolher outro dia.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Escolher outro dia' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Guardar na Inbox' }));
-    await vi.waitFor(async () => expect((await api('/inbox')).map((a) => a.name)).toEqual(['Hora de estudar']));
+    expect(screen.queryByRole('button', { name: /Inbox/ })).not.toBeInTheDocument();
   });
 
   test('agenda mudou: mostra E2 e carrega novas opções', async () => {
@@ -97,18 +96,47 @@ describe('ReorganizeDialog', () => {
 });
 
 describe('ActivityDialog', () => {
-  test('salva status e horário real; Adiada oferece reorganizar', async () => {
+  test('salva status, início e término; Adiada oferece reorganizar', async () => {
     comRota(<ActivityDialog activity={await ativ(ids.ingles)} now={now} onClose={() => {}} onChanged={() => {}} />);
     const dlg = await screen.findByRole('dialog', { name: 'Inglês' });
     await user.click(within(dlg).getByRole('radio', { name: '◐ Parcial' }));
-    await user.type(within(dlg).getByLabelText('Início real'), '15:30');
-    await user.type(within(dlg).getByLabelText('Término real'), '16:00');
+    await user.type(within(dlg).getByLabelText('Início'), '15:30');
+    await user.type(within(dlg).getByLabelText('Término'), '16:00');
     await user.click(within(dlg).getByRole('button', { name: 'Salvar' }));
     await vi.waitFor(async () => expect(await ativ(ids.ingles)).toMatchObject({ status: 'PARTIAL', actualStart: 930, actualEnd: 960 }));
     await user.click(within(dlg).getByRole('radio', { name: '↷ Adiada' }));
     await user.click(within(dlg).getByRole('button', { name: 'Salvar' }));
     expect(await within(dlg).findByText('Quer escolher um novo horário agora?')).toBeInTheDocument();
     expect(within(dlg).getByRole('button', { name: 'Reorganizar' })).toBeInTheDocument();
+  });
+});
+
+describe('ActivityDialog detalhado', () => {
+  test('mostra dia, horário com duração, status, descrição e etapas com progresso', async () => {
+    const criada = await api('/activities', { method: 'POST', body: {
+      name: 'Treino', date: HOJE, startMinutes: 360, endMinutes: 450, now: antes, priority: 'HIGH',
+      description: 'Levar garrafa.\nAlongar antes.', steps: ['Separar roupa', 'Aquecer'],
+    } });
+    await api(`/activities/${criada.id}/steps/${criada.steps[0].id}`, { method: 'PATCH', body: { done: true } });
+    comRota(<ActivityDialog activity={await ativ(criada.id)} now={now} onClose={() => {}} onChanged={() => {}} />);
+    const dlg = await screen.findByRole('dialog', { name: 'Treino' });
+    expect(within(dlg).getByText('Quarta, 4 de novembro')).toBeInTheDocument();
+    expect(within(dlg).getByText('06:00 às 07:30 · 1h30')).toBeInTheDocument();
+    expect(within(dlg).getByText('Prioridade alta')).toBeInTheDocument();
+    expect(within(dlg).getByText('○ Pendente', { selector: '.chip' })).toBeInTheDocument();
+    const desc = within(dlg).getByRole('region', { name: 'Descrição' });
+    expect(desc).toHaveTextContent('Levar garrafa. Alongar antes.');
+    const etapas = within(dlg).getByRole('region', { name: 'Etapas' });
+    expect(etapas).toHaveTextContent('1 de 2');
+    await user.click(within(etapas).getByRole('checkbox', { name: 'Aquecer' }));
+    expect(await within(etapas).findByText('2 de 2')).toBeInTheDocument();
+  });
+
+  test('sem descrição avisa e aponta para Editar', async () => {
+    comRota(<ActivityDialog activity={await ativ(ids.jantar)} now={now} onClose={() => {}} onChanged={() => {}} />);
+    const dlg = await screen.findByRole('dialog', { name: 'Jantar' });
+    expect(within(within(dlg).getByRole('region', { name: 'Descrição' })).getByText('Sem descrição. Use Editar para adicionar.')).toBeInTheDocument();
+    expect(within(dlg).queryByRole('region', { name: 'Etapas' })).not.toBeInTheDocument();
   });
 });
 
@@ -126,5 +154,46 @@ describe('CloseDayDialog', () => {
     expect(await within(dlg).findByText('Faltam 4 para o dia contar.')).toBeInTheDocument();
     expect((await ativ(ids.ingles)).status).toBe('DONE');
     expect((await ativ(ids.jantar)).status).toBe('PENDING');
+  });
+});
+
+describe('CloseDayDialog: resumo, amanhã, energia e reflexão', () => {
+  test('mostra o resumo, passa uma avulsa para amanhã e salva energia e reflexão ao fechar', async () => {
+    const onClose = vi.fn();
+    await api(`/days/${HOJE}/note`, { method: 'PATCH', body: { priorities: [ids.estudar, ids.ingles] } });
+    await api(`/activities/${ids.estudar}/status`, { method: 'POST', body: { status: 'DONE' } });
+    comRota(<CloseDayDialog date={HOJE} now={{ date: HOJE, minutes: 1300 }} onClose={onClose} onChanged={() => {}} />);
+    const dlg = await screen.findByRole('dialog', { name: 'Fechar o dia' });
+    const resumo = await within(dlg).findByRole('region', { name: 'Resumo do dia' });
+    expect(resumo).toHaveTextContent('Concluídas1 de 6');
+    expect(resumo).toHaveTextContent('Prioridades1 de 2');
+    await user.click(within(within(dlg).getByRole('listitem', { name: 'Jantar' })).getByRole('button', { name: 'Passar para amanhã' }));
+    await vi.waitFor(async () => expect((await ativ(ids.jantar)).date).toBe('2026-11-05'));
+    await user.click(within(dlg).getByRole('button', { name: '4' }));
+    await user.type(within(dlg).getByLabelText('O que funcionou hoje? (opcional)'), 'Estudar cedo rendeu.');
+    await user.click(within(dlg).getByRole('button', { name: 'Fechar o dia' }));
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(await api(`/days/${HOJE}/note`)).toMatchObject({ energy: 4, reflection: 'Estudar cedo rendeu.' });
+  });
+});
+
+describe('RitualDialog (ritual da manhã)', () => {
+  test('mostra o dia, deixa escolher no máximo 3 prioridades e salva com a intenção', async () => {
+    const { default: RitualDialog } = await import('./RitualDialog.jsx');
+    const onChanged = vi.fn();
+    comRota(<RitualDialog date={HOJE} now={now} onClose={() => {}} onChanged={onChanged} />);
+    const dlg = await screen.findByRole('dialog', { name: 'Este é o seu dia' });
+    expect(await within(dlg).findByText('6 atividades planejadas.')).toBeInTheDocument();
+    await user.click(within(dlg).getByRole('button', { name: 'Continuar' }));
+    for (const n of ['Inglês', 'Academia', 'Jantar']) await user.click(within(dlg).getByRole('button', { name: n }));
+    expect(within(dlg).getByRole('button', { name: 'Dormir' })).toBeDisabled();
+    expect(within(dlg).getByText(/3 de 3 escolhidas/)).toBeInTheDocument();
+    await user.click(within(dlg).getByRole('button', { name: 'Jantar' }));
+    await user.click(within(dlg).getByRole('button', { name: 'Continuar' }));
+    await user.type(within(dlg).getByLabelText('Uma frase, para lembrar à tarde'), 'Terminar a lista.');
+    await user.click(within(dlg).getByRole('button', { name: 'Começar o dia' }));
+    expect(await within(dlg).findByRole('heading', { name: 'Dia planejado' })).toBeInTheDocument();
+    expect(await api(`/days/${HOJE}/note`)).toMatchObject({ priorities: [ids.ingles, ids.academia], intention: 'Terminar a lista.' });
+    expect(onChanged).toHaveBeenCalled();
   });
 });

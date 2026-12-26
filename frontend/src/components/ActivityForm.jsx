@@ -1,7 +1,8 @@
 import { LIMITS } from '@plannio/shared/core/validate';
 import { useState } from 'react';
 import { api } from '../services/api.js';
-import { formatMinutes, parseTime } from '../lib/time.js';
+import { formatMinutes, formatRange, parseTime } from '../lib/time.js';
+import { longDate } from '../lib/dates.js';
 import { WEEKDAY_SHORT } from '../lib/rules.js';
 import ScopeDialog from './ScopeDialog.jsx';
 
@@ -10,11 +11,23 @@ const REPEATS = [
 ];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
+// Explica com o que o horário conflita: "Acordar (04:00 às 04:05) em 10 de novembro e mais 3 dias".
+function textoSobreposicao(itens) {
+  if (!itens?.length) return 'Este horário já está ocupado por outra atividade.';
+  const nomes = [...new Set(itens.map((o) => `${o.name} (${formatRange(o.startMinutes, o.endMinutes)})`))].join(', ');
+  const datas = [...new Set(itens.map((o) => o.date))].sort();
+  const quando = datas.length === 1 ? `em ${longDate(datas[0])}` : `em ${longDate(datas[0])} e mais ${datas.length - 1} ${datas.length === 2 ? 'dia' : 'dias'}`;
+  return `Este horário já está ocupado por ${nomes} ${quando}.`;
+}
+
 const sameRule = (a, b) => a.repeat === b.repeat && (a.repeat === 'NONE' || (
   JSON.stringify([...(a.weekdays || [])].sort()) === JSON.stringify([...(b.weekdays || [])].sort())
   && (a.repeat !== 'CUSTOM' || (Number(a.intervalValue) === Number(b.intervalValue) && a.intervalUnit === b.intervalUnit))));
 
 // Formulário de Planejar: cria ou edita uma atividade e decide se ela se repete.
+// Campos que mostram o próprio erro no formulário; os demais aparecem como mensagem geral.
+const CAMPOS_NA_TELA = ['date', 'endMinutes', 'intervalValue', 'name', 'startMinutes', 'steps', 'weekdays'];
+
 export default function ActivityForm({ date, initial, routine, categories, now, onSaved, onCancel }) {
   const editing = Boolean(initial?.id);
   const occurrence = Boolean(initial?.routineId && initial.exceptionKind !== 'DETACHED');
@@ -24,8 +37,8 @@ export default function ActivityForm({ date, initial, routine, categories, now, 
   };
   const [f, setF] = useState({
     name: initial?.name || '',
-    start: formatMinutes(initial?.startMinutes ?? 360),
-    end: formatMinutes(initial?.endMinutes ?? (initial?.startMinutes ?? 360) + 30),
+    start: initial?.startMinutes != null ? formatMinutes(initial.startMinutes) : '',
+    end: initial?.endMinutes != null ? formatMinutes(initial.endMinutes) : '',
     categoryId: initial?.categoryId || '',
     isFixed: Boolean(initial?.isFixed),
     priority: initial?.priority || '',
@@ -39,7 +52,11 @@ export default function ActivityForm({ date, initial, routine, categories, now, 
   const [overlap, setOverlap] = useState(null);
   const [scopeFor, setScopeFor] = useState(null);
   const [busy, setBusy] = useState(false);
-  const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  const set = (k) => (e) => {
+    // Mudar o horário ou a repetição desfaz o aviso de sobreposição: o próximo salvar confere de novo.
+    if (['start', 'end', 'repeat'].includes(k)) setOverlap(null);
+    setF((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  };
 
   const payload = () => ({
     name: f.name,
@@ -79,6 +96,8 @@ export default function ActivityForm({ date, initial, routine, categories, now, 
   async function submit(extra = {}) {
     const needsScope = occurrence && f.repeat !== 'NONE' && sameRule(f, startRule) && !extra.scope;
     if (needsScope) { setScopeFor({ kind: 'save', extra }); return; }
+    const faltando = { ...(f.start ? {} : { startMinutes: 'Informe o início.' }), ...(f.end ? {} : { endMinutes: 'Informe o término.' }) };
+    if (Object.keys(faltando).length) { setFields(faltando); return; }
     setBusy(true);
     setError('');
     setFields({});
@@ -87,9 +106,12 @@ export default function ActivityForm({ date, initial, routine, categories, now, 
       setOverlap(null);
       onSaved();
     } catch (e) {
-      if (e.code === 'OVERLAP') setOverlap({ extra, message: e.message });
-      else if (Object.keys(e.fields || {}).length) setFields(e.fields);
-      else setError(e.message);
+      if (e.code === 'OVERLAP') setOverlap({ extra, message: textoSobreposicao(e.overlaps) });
+      else if (Object.keys(e.fields || {}).length) {
+        setFields(e.fields);
+        const ocultos = Object.entries(e.fields).filter(([k]) => !CAMPOS_NA_TELA.includes(k));
+        if (ocultos.length) setError(ocultos.map(([, m]) => m).join(' '));
+      } else setError(e.message);
     } finally { setBusy(false); }
   }
 
@@ -102,12 +124,12 @@ export default function ActivityForm({ date, initial, routine, categories, now, 
   }
 
   const err = (k) => fields[k] && <span className="field-error" id={`erro-${k}`}>{fields[k]}</span>;
-  const toggleDay = (d) => setF((s) => ({ ...s, weekdays: s.weekdays.includes(d) ? s.weekdays.filter((x) => x !== d) : [...s.weekdays, d] }));
+  const toggleDay = (d) => setOverlap(null) || setF((s) => ({ ...s, weekdays: s.weekdays.includes(d) ? s.weekdays.filter((x) => x !== d) : [...s.weekdays, d] }));
   const stepsFull = f.steps.length >= LIMITS.steps;
   const addStep = () => { if (!stepsFull && f.newStep.trim()) setF((s) => ({ ...s, steps: [...s.steps, s.newStep.trim()], newStep: '' })); };
 
   return (
-    <form className="card plan-form" aria-label="O que vai fazer?" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
+    <form className="card plan-form" aria-label="O que vai fazer?" noValidate onSubmit={(e) => { e.preventDefault(); submit(overlap ? { ...overlap.extra, allowOverlap: true } : {}); }}>
       <h2>O que vai fazer?</h2>
       <div className="f">
         <label className="f-label" htmlFor="af-name">Nome</label>
@@ -191,7 +213,7 @@ export default function ActivityForm({ date, initial, routine, categories, now, 
       {overlap && (
         <div className="notice" role="alert">
           <p>{overlap.message}</p>
-          <button type="button" className="ghost small" onClick={() => submit({ ...overlap.extra, allowOverlap: true })}>Manter assim</button>
+          <p className="soft">Para manter as duas, clique em Salvar mesmo assim. Ou mude o horário.</p>
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
@@ -200,7 +222,7 @@ export default function ActivityForm({ date, initial, routine, categories, now, 
           {editing && <button type="button" className="ghost" disabled={busy} onClick={() => (occurrence ? setScopeFor({ kind: 'delete' }) : remove())}>Excluir</button>}
           <button type="button" className="ghost" onClick={onCancel}>Cancelar</button>
         </div>
-        <button type="submit" className="btn" disabled={busy}>Salvar no dia</button>
+        <button type="submit" className="btn" disabled={busy}>{overlap ? 'Salvar mesmo assim' : 'Salvar no dia'}</button>
       </div>
       {scopeFor && (
         <ScopeDialog
