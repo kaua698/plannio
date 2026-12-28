@@ -245,6 +245,15 @@ export async function listActivities(store, userId, { from, to, nowDate }) {
   });
 }
 
+// Atividades de quando a Inbox existia: sem dia, não aparecem em nenhuma outra leitura.
+export async function listUndated(store, userId) {
+  return store.transaction(async (tx) => {
+    const acts = (await tx.activities.findMany({ userId, date: null })).filter((a) => a.exceptionKind !== 'SKIPPED')
+      .sort((x, y) => (x.createdAt < y.createdAt ? -1 : 1));
+    return presentMany(tx, acts);
+  });
+}
+
 export async function copyDay(store, userId, date, { fromDate }, now) {
   requireNow(now);
   requireDate(date, 'date');

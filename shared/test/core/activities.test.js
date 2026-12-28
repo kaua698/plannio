@@ -3,7 +3,7 @@ import { createMemoryStore } from '../../src/core/memoryStore.js';
 import { AppError } from '../../src/core/errors.js';
 import { createCategory, insertDefaultCategories, deleteCategory, listCategories, updateCategory } from '../../src/core/categories.js';
 import {
-  copyDay, createActivity, deleteActivity, getActivity, listActivities, setStatus, setStep, updateActivity,
+  copyDay, createActivity, deleteActivity, getActivity, listActivities, listUndated, setStatus, setStep, updateActivity,
 } from '../../src/core/activities.js';
 
 const now = { date: '2026-11-04', minutes: 860 };
@@ -77,6 +77,18 @@ describe('atividades', () => {
     const a = await nova();
     expect((await erro(updateActivity(store, U, a.id, { date: null, startMinutes: null, endMinutes: null }, now))).fields.date).toBe('Escolha o dia, o início e o término.');
     expect(await listActivities(store, U, { from: '2026-11-01', to: '2026-11-30', nowDate: now.date })).toHaveLength(1);
+  });
+  test('atividade antiga sem data continua acessível até ganhar um dia, e só para a dona', async () => {
+    const [velha] = await store.transaction(async (tx) => {
+      const base = { description: null, categoryId: null, priority: null, isFixed: false, date: null, startMinutes: null, endMinutes: null, estimatedMinutes: 45,
+        status: 'PENDING', actualStart: null, actualEnd: null, routineId: null, occurrenceDate: null, exceptionKind: 'NONE', version: 1 };
+      return [await tx.activities.insert({ ...base, userId: U, name: 'Comprar caderno' }), await tx.activities.insert({ ...base, userId: OUTRO, name: 'De outra pessoa' })];
+    });
+    await nova();
+    expect((await listUndated(store, U)).map((a) => a.name)).toEqual(['Comprar caderno']);
+    await updateActivity(store, U, velha.id, { date: '2026-11-05', startMinutes: 600, endMinutes: 645 }, now);
+    expect(await listUndated(store, U)).toEqual([]);
+    expect((await listActivities(store, U, { from: '2026-11-05', to: '2026-11-05', nowDate: now.date })).map((a) => a.name)).toEqual(['Comprar caderno']);
   });
   test('dia passado nasce DONE; hoje e futuro nascem PENDING', async () => {
     expect((await nova({ date: '2026-11-03' })).status).toBe('DONE');

@@ -5,7 +5,7 @@ export { createMemoryStore } from './memoryStore.js';
 export * from './users.js';
 export * from './categories.js';
 export {
-  copyDay, createActivity, deleteActivity, getActivity, listActivities, setStatus, setStep, updateActivity,
+  copyDay, createActivity, deleteActivity, getActivity, listActivities, listUndated, setStatus, setStep, updateActivity,
 } from './activities.js';
 export {
   cancelRoutine, createRoutine, ensureOccurrences, getRoutine, listRoutines, updateRoutine,

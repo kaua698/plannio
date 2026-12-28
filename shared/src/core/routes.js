@@ -14,6 +14,7 @@ export const API_ROUTES = [
 
   ['GET', '/activities', ({ store, uid, q }) => core.listActivities(store, uid, q)],
   ['POST', '/activities', ({ store, uid, b }) => core.createActivity(store, uid, b, b.now), 201],
+  ['GET', '/activities/undated', ({ store, uid }) => core.listUndated(store, uid)],
   ['GET', '/activities/:id', ({ store, uid, p }) => core.getActivity(store, uid, p.id)],
   ['PATCH', '/activities/:id', ({ store, uid, p, b }) => core.updateActivity(store, uid, p.id, b, b.now)],
   ['DELETE', '/activities/:id', ({ store, uid, p, b }) => none(core.deleteActivity(store, uid, p.id, b, b.now)), 204],

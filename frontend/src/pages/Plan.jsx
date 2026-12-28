@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { useNow, notifyChanged } from '../lib/useNow.js';
 import { addDays, dayOfMonth, mondayOf, weekdayLong, weekdayShort } from '../lib/dates.js';
-import { formatRange } from '../lib/time.js';
+import { formatDuration, formatRange } from '../lib/time.js';
 import { categoryStyle } from '../lib/categories.js';
 import { shortRuleText } from '../lib/rules.js';
 import ActivityForm from '../components/ActivityForm.jsx';
@@ -24,6 +24,7 @@ export default function Plan() {
   diaAtual.current = date;
   const loaded = dados.date === date;
   const acts = loaded ? dados.acts : [];
+  const [semData, setSemData] = useState([]);
   const [routines, setRoutines] = useState([]);
   const [categories, setCategories] = useState([]);
   const [editing, setEditing] = useState(() => (location.state?.item
@@ -37,13 +38,14 @@ export default function Plan() {
   const [atrasada, setAtrasada] = useState(null);
 
   const load = useCallback(async () => {
-    const [a, r, c] = await Promise.all([
-      api('/activities', { query: { from: date, to: date, nowDate: now.date } }), api('/routines'), api('/categories'),
+    const [a, r, c, s] = await Promise.all([
+      api('/activities', { query: { from: date, to: date, nowDate: now.date } }), api('/routines'), api('/categories'), api('/activities/undated'),
     ]);
     if (diaAtual.current !== date) return;
     setDados({ date, acts: a });
     setRoutines(r);
     setCategories(c);
+    setSemData(s);
   }, [date, now.date]);
   useEffect(() => { load().catch((e) => setMessage(e.message)); }, [load]);
   // Carga de cada dia da semana (minutos planejados) e a categoria mais atrasada na meta da semana.
@@ -88,6 +90,20 @@ export default function Plan() {
         <button type="button" className="ghost small" aria-label="Próxima semana" onClick={() => { setDate(addDays(date, 7)); setEditing(null); }}>›</button>
       </div>
       {message && <p className="notice" role="status">{message}</p>}
+      {semData.length > 0 && (
+        <section className="card sem-data" aria-label="Atividades sem data">
+          <h2>Sem data</h2>
+          <p className="soft">Escolha o dia acima e clique em Definir horário.</p>
+          <ul className="plain-list">
+            {semData.map((a) => (
+              <li key={a.id} className="item">
+                <span><b>{a.name}</b><small>{[a.category?.name, formatDuration(a.estimatedMinutes || 30)].filter(Boolean).join(' · ')}</small></span>
+                <button type="button" className="ghost small" aria-label={`Definir horário de ${a.name}`} onClick={() => setEditing({ initial: a })}>Definir horário</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="plan-grid">
         <section className="card" aria-label="Dia escolhido">
           <div className="plan-day-head">

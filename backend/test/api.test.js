@@ -102,6 +102,8 @@ describe('atividades', () => {
     expect(item.status).toBe(400);
     expect(item.body.error.fields.date).toBe('Escolha o dia, o início e o término.');
     expect((await ana.get('/api/inbox')).status).toBe(404);
+    const semData = await ana.get('/api/activities/undated');
+    expect([semData.status, semData.body]).toEqual([200, []]);
     await nova(ana, { date: '2026-11-04' });
     const copy = await ana.post('/api/days/2026-11-06/copy').send({ fromDate: '2026-11-04', now });
     expect(copy.body).toEqual({ copied: 1, skipped: 0 });

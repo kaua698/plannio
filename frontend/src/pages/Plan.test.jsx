@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import App from '../App.jsx';
 import { api } from '../services/api.js';
+import { DEMO_KEY, resetDemo } from '../services/demo/router.js';
 
 const HOJE = '2026-11-04';
 const AMANHA = '2026-11-05';
@@ -59,6 +60,24 @@ describe('tela Planejar', () => {
     expect(await within(dia1).findByRole('button', { name: /Correr cedo/ })).toBeInTheDocument();
     expect(within(dia1).getAllByRole('listitem')).toHaveLength(1);
     expect(dia1.textContent.match(/\d{2}:\d{2}/g)).toEqual(['05:15', '05:45']);
+  });
+
+  test('atividade antiga sem data aparece em Planejar e ganha dia e horário', async () => {
+    const { id } = await cria('Comprar caderno', AMANHA, 600, 645);
+    const salvo = JSON.parse(localStorage.getItem(DEMO_KEY));
+    Object.assign(salvo.snapshot.activities.find((a) => a.id === id), { date: null, startMinutes: null, endMinutes: null, estimatedMinutes: 45 });
+    localStorage.setItem(DEMO_KEY, JSON.stringify(salvo));
+    resetDemo({ keepStorage: true });
+    abre();
+    const lista = await screen.findByRole('region', { name: 'Atividades sem data' });
+    await user.click(within(lista).getByRole('button', { name: /Comprar caderno/ }));
+    hora('Início', '08:00');
+    hora('Término', '08:45');
+    await user.click(within(form()).getByRole('button', { name: 'Salvar no dia' }));
+    const dia1 = screen.getByRole('region', { name: 'Dia escolhido' });
+    expect(await within(dia1).findByRole('button', { name: /Comprar caderno/ })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Atividades sem data' })).not.toBeInTheDocument();
+    expect((await dia())[0]).toMatchObject({ id, startMinutes: 480, endMinutes: 525 });
   });
 
   test('o formulário respeita os limites de tamanho e de etapas', async () => {
