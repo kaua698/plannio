@@ -28,6 +28,7 @@ export default function ActivityDialog({ activity: initial, now, onClose, onChan
 
   const save = async () => {
     setError('');
+    if (Boolean(real.start) !== Boolean(real.end)) { setError('Informe início e término juntos.'); return; }
     const both = real.start && real.end;
     try {
       const saved = await api(`/activities/${a.id}/status`, { method: 'POST', body: {

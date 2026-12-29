@@ -98,7 +98,8 @@ export async function deleteUser(store, id, { password }, hasher) {
   if (!u) throw unauthenticated();
   if (typeof password !== 'string' || passwordTooLong(password) || !(await hasher.verify(password, u.passwordHash))) throw invalidCredentials();
   await store.transaction(async (tx) => {
-    for (const a of await tx.activities.findMany({ userId: id })) await tx.steps.removeMany({ activityId: a.id });
+    const ids = (await tx.activities.findMany({ userId: id })).map((a) => a.id);
+    for (let i = 0; i < ids.length; i += 1000) await tx.steps.removeMany({ activityId: { in: ids.slice(i, i + 1000) } });
     await tx.activities.removeMany({ userId: id });
     for (const t of USER_TABLES) await tx[t].removeMany({ userId: id });
     await tx.users.remove(id);

@@ -23,6 +23,17 @@ describe('contas e sessão', () => {
     expect(dup.body.error.code).toBe('EMAIL_TAKEN');
   });
 
+  test('dez senhas erradas bloqueiam novas tentativas de login', async () => {
+    const { app } = testApp();
+    await signUp(app);
+    const entrar = (password) => request(app).post('/api/auth/login').send({ email: 'ana@x.com', password });
+    expect((await entrar('Senha-forte-8')).status).toBe(200);
+    for (let i = 0; i < 10; i++) expect((await entrar('Senha-errada-1')).status).toBe(401);
+    const bloqueado = await entrar('Senha-forte-8');
+    expect(bloqueado.status).toBe(429);
+    expect(bloqueado.body.error.code).toBe('TOO_MANY_REQUESTS');
+  });
+
   test('cadastro inválido responde 400 com fields', async () => {
     const res = await request(testApp().app).post('/api/auth/register').send({ name: '', email: 'x', password: '123' });
     expect(res.status).toBe(400);

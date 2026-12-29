@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import * as core from '@plannio/shared/core/index';
 import { handle } from '../lib/errors.js';
 import { isSessionActive, openSession, revokeSession } from '../services/sessions.js';
@@ -24,7 +25,17 @@ export function authRoutes({ store, hasher, session, clock }) {
     res.status(201).json(user);
   }));
 
-  r.post('/login', handle(async (req, res) => {
+  // shortcut: conta por processo, na memória; com vários servidores, trocar por um contador no banco.
+  const limiteDeLogin = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    skipSuccessfulRequests: true,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: { code: 'TOO_MANY_REQUESTS', message: 'Muitas tentativas. Espere 15 minutos e tente de novo.' } },
+  });
+
+  r.post('/login', limiteDeLogin, handle(async (req, res) => {
     const user = await core.loginUser(store, req.body ?? {}, hasher);
     await iniciarSessao(res, user.id);
     res.json(user);

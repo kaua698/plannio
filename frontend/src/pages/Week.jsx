@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { useNow, notifyChanged } from '../lib/useNow.js';
@@ -17,12 +17,15 @@ export default function Week() {
   const [dialog, setDialog] = useState(null);
   const end = addDays(weekStart, 6);
 
+  const pedido = useRef(0);
   const load = useCallback(async () => {
+    const vez = ++pedido.current;
     try {
       const [a, p] = await Promise.all([
         api('/activities', { query: { from: weekStart, to: end, nowDate: now.date } }),
         api('/progress', { query: { weekStart, today: now.date, minutes: now.minutes } }),
       ]);
+      if (vez !== pedido.current) return;
       setActs(a);
       setByDay(p.byDay);
       setError('');

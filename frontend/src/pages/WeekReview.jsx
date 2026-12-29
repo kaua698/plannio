@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { useNow } from '../lib/useNow.js';
@@ -24,9 +24,12 @@ export default function WeekReview() {
   const [reflexao, setReflexao] = useState('');
   const [salvo, setSalvo] = useState('');
 
+  const pedido = useRef(0);
   const load = useCallback(async () => {
+    const vez = ++pedido.current;
     try {
       const r = await api('/week-review', { query: { weekStart, today: now.date } });
+      if (vez !== pedido.current) return;
       setDados(r); setReflexao(r.reflection || ''); setErro(''); setSalvo('');
     } catch (e) { setErro(e.message); }
   }, [weekStart, now.date]);

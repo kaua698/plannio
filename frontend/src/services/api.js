@@ -53,6 +53,9 @@ async function viaHttp(method, path, query, body) {
 // Categorias e repetições mudam pouco: ficam guardadas por 30 s, e qualquer alteração feita aqui apaga a cópia.
 const emAndamento = new Map();
 const guardado = new Map();
+// Muda a cada alteração: uma leitura iniciada antes dela já pode estar velha.
+let alteracoes = 0;
+const alterou = () => { alteracoes += 1; guardado.clear(); emAndamento.clear(); };
 const GUARDAR_MS = 30000;
 const GUARDAVEIS = new Set(['/categories', '/routines']);
 
@@ -61,18 +64,19 @@ function lerHttp(path, query) {
   const copia = guardado.get(chave);
   if (copia && Date.now() - copia.em < GUARDAR_MS) return Promise.resolve(copia.resposta);
   if (emAndamento.has(chave)) return emAndamento.get(chave);
+  const antes = alteracoes;
   const p = viaHttp('GET', path, query).then((resposta) => {
-    if (GUARDAVEIS.has(path) && resposta.status === 200) guardado.set(chave, { resposta, em: Date.now() });
+    if (GUARDAVEIS.has(path) && resposta.status === 200 && antes === alteracoes) guardado.set(chave, { resposta, em: Date.now() });
     return resposta;
-  }).finally(() => emAndamento.delete(chave));
+  }).finally(() => { if (emAndamento.get(chave) === p) emAndamento.delete(chave); });
   emAndamento.set(chave, p);
   return p;
 }
 
 function chamarHttp(method, path, query, body) {
   if (method === 'GET') return lerHttp(path, query);
-  guardado.clear();
-  return viaHttp(method, path, query, body).finally(() => guardado.clear());
+  alterou();
+  return viaHttp(method, path, query, body).finally(alterou);
 }
 
 // Chamada única para a API, seja a de demonstração (no navegador) ou a do servidor.

@@ -205,3 +205,24 @@ describe('tela Planejar', () => {
     expect(await screen.findByText('1 copiada. 1 ficou de fora porque o horário já estava ocupado.')).toBeInTheDocument();
   });
 });
+
+describe('atividade trazida de outra tela', () => {
+  const trazer = (item) => render(<MemoryRouter initialEntries={[{ pathname: '/planejar', state: { date: item.date, item } }]}><App /></MemoryRouter>);
+
+  test('trocar o dia mantém o formulário aberto e muda a data ao salvar', async () => {
+    const a = await cria('Médico', HOJE, 900, 960);
+    trazer(a);
+    await screen.findByRole('form', { name: 'O que vai fazer?' });
+    await user.click(screen.getByRole('button', { name: /^Qui/ }));
+    await user.click(within(form()).getByRole('button', { name: 'Salvar no dia' }));
+    await vi.waitFor(async () => expect((await dia()).map((x) => x.name)).toContain('Médico'));
+    expect((await dia(HOJE)).map((x) => x.name)).not.toContain('Médico');
+  });
+
+  test('ocorrência de uma repetição abre com a regra dela', async () => {
+    await api('/routines', { method: 'POST', body: { name: 'Treino', startMinutes: 900, endMinutes: 960, frequency: 'DAILY', startDate: HOJE, now } });
+    trazer((await dia(HOJE))[0]);
+    await screen.findByRole('form', { name: 'O que vai fazer?' });
+    expect(within(form()).getByRole('radio', { name: /Todos os dias/ })).toBeChecked();
+  });
+});

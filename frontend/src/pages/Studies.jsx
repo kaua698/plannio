@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../services/api.js';
 import { useNow, notifyChanged } from '../lib/useNow.js';
-import { weekdayShort } from '../lib/dates.js';
+import { addDays, weekday, weekdayShort } from '../lib/dates.js';
 import { formatRange, parseTime } from '../lib/time.js';
 import { ruleText, WEEKDAY_SHORT } from '../lib/rules.js';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
@@ -57,10 +57,12 @@ function HorarioDeEstudo({ hoje, now }) {
     setErro('');
     if (!f.start || !f.end) { setErro('Informe o início e o término.'); return; }
     if (!f.weekdays.length) { setErro('Escolha pelo menos um dia.'); return; }
+    // Começa no primeiro dia escolhido: criada fora dele, a repetição incluiria hoje.
+    const inicio = Array.from({ length: 7 }, (_, i) => addDays(hoje, i)).find((d) => f.weekdays.includes(weekday(d)));
     try {
       await api('/routines', { method: 'POST', body: {
         name: 'Hora de estudo', categoryId: categoria?.id ?? null, startMinutes: parseTime(f.start), endMinutes: parseTime(f.end),
-        frequency: 'SPECIFIC_DAYS', weekdays: [...f.weekdays].sort(), startDate: hoje, now, allowOverlap,
+        frequency: 'SPECIFIC_DAYS', weekdays: [...f.weekdays].sort(), startDate: inicio, now, allowOverlap,
       } });
       setF({ start: '', end: '', weekdays: [] }); setSobrepoe(false);
       notifyChanged();

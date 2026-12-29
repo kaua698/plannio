@@ -186,6 +186,14 @@ async function splitInTx(tx, userId, r0, fromDate, input, now, { editedId = null
   const fimDaSerie = mudaRegra && depois.length ? depois[depois.length - 1].endDate ?? null : r.endDate;
   const rule = { ...template, frequency: r.frequency, weekdays: r.weekdays, intervalValue: r.intervalValue, intervalUnit: r.intervalUnit,
     endDate: fimDaSerie, ...Object.fromEntries(RULE_KEYS.filter((k) => k in input).map((k) => [k, input[k] ?? null])), startDate: fromDate };
+  // "Parar de repetir" continua valendo no trecho novo.
+  const parada = (mudaRegra && depois.length ? depois[depois.length - 1] : r).cancelledFrom;
+  if (parada && !(rule.endDate && rule.endDate < parada)) rule.endDate = addDays(parada, -1);
+  // Sem mudar a regra, o intervalo segue contando do mesmo ponto: o trecho começa na próxima data em que ela já aconteceria.
+  if (!mudaRegra && !editedId && r.frequency === 'CUSTOM') {
+    const [proxima] = occurrencesBetween({ ...r, endDate: rule.endDate, cancelledFrom: null }, fromDate, addDays(fromDate, 7 * 52));
+    if (proxima) rule.startDate = proxima;
+  }
   checkRule(rule);
 
   const dayBefore = addDays(fromDate, -1);
@@ -230,6 +238,8 @@ async function splitInTx(tx, userId, r0, fromDate, input, now, { editedId = null
 
 export async function updateRoutine(store, userId, id, input, now) {
   requireNow(now);
+  requireDate(input.fromDate, 'fromDate');
+  checkWithinTwoYears(input.fromDate, now.date, 'fromDate');
   return store.transaction(async (tx) => pub(await splitInTx(tx, userId, await loadRoutine(tx, userId, id), input.fromDate, input, now)));
 }
 
@@ -250,6 +260,8 @@ async function cancelInTx(tx, userId, r, fromDate) {
 
 export async function cancelRoutine(store, userId, id, { fromDate }, now) {
   requireNow(now);
+  requireDate(fromDate, 'fromDate');
+  checkWithinTwoYears(fromDate, now.date, 'fromDate');
   return store.transaction(async (tx) => {
     const r = await loadRoutine(tx, userId, id);
     if (fromDate < now.date) throw invalid({ fromDate: 'Escolha hoje ou um dia futuro.' });

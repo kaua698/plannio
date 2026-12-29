@@ -6,7 +6,7 @@ import { nowLocal } from '../lib/time.js';
 import AuthShell from '../components/AuthShell.jsx';
 
 export default function Login() {
-  const { login, enterDemo, expired } = useAuth();
+  const { login, enterDemo, expired, falha } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -29,6 +29,7 @@ export default function Login() {
         {expired && <p className="notice" role="status">Sua sessão expirou. Entre novamente.</p>}
         <label className="f">E-mail<input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label className="f">Senha<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        {falha && !error && <p className="notice" role="status">{falha}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <button type="submit" className="btn wide" disabled={busy}>Entrar</button>
         {API_MODE === 'demo' && (

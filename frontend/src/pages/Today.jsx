@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { useNow, notifyChanged } from '../lib/useNow.js';
@@ -27,7 +27,9 @@ export default function Today() {
   const [reviews, setReviews] = useState([]);
   const [chains, setChains] = useState([]);
 
+  const pedido = useRef(0);
   const load = useCallback(async () => {
+    const vez = ++pedido.current;
     try {
       const [acts, st, prog, nota, estudos, seqs] = await Promise.all([
         api('/activities', { query: { from: now.date, to: now.date, nowDate: now.date } }),
@@ -37,6 +39,7 @@ export default function Today() {
         api('/studies', { query: { today: now.date } }),
         api('/chains', { query: { today: now.date } }),
       ]);
+      if (vez !== pedido.current) return;
       setNote(nota);
       setReviews(estudos.due);
       setChains(seqs);
@@ -152,13 +155,13 @@ export default function Today() {
               {fimDeSemana && <WeekReviewCard />}
               <section className="card close-day">
                 <span><b>Terminou por hoje?</b><br /><span className="soft">Marque o que faltou.</span></span>
-                <button type="button" className="ghost small" onClick={() => setDialog({ type: 'closeDay' })}>Fechar o dia</button>
+                <button type="button" className="ghost small" onClick={() => setDialog({ type: 'closeDay', date: now.date })}>Fechar o dia</button>
               </section>
             </div>
           </div>
         </>
       )}
-      {Dialog && <Dialog {...dialog} date={now.date} now={now} onClose={() => setDialog(null)} onChanged={notifyChanged} />}
+      {Dialog && <Dialog date={now.date} {...dialog} now={now} onClose={() => setDialog(null)} onChanged={notifyChanged} />}
     </section>
   );
 }

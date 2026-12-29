@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../services/api.js';
 import { useNow } from '../lib/useNow.js';
 import { addDays, longDate, mondayOf, rangeLabel, weekdayShort } from '../lib/dates.js';
@@ -88,8 +88,14 @@ export default function Progress() {
     return () => window.removeEventListener('plannio:changed', carregarConstancia);
   }, [carregarConstancia]);
 
+  const pedido = useRef(0);
   const load = useCallback(async () => {
-    try { setData(await api('/progress', { query: { weekStart, today: now.date, minutes: now.minutes } })); setError(''); } catch (e) { setError(e.message); }
+    const vez = ++pedido.current;
+    try {
+      const r = await api('/progress', { query: { weekStart, today: now.date, minutes: now.minutes } });
+      if (vez !== pedido.current) return;
+      setData(r); setError('');
+    } catch (e) { setError(e.message); }
   }, [weekStart, now.date]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
   useEffect(() => {

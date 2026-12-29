@@ -39,6 +39,8 @@ export function createApp({
 
   const app = express();
   app.disable('x-powered-by');
+  // Atrás da hospedagem, o IP de quem acessa vem do proxy; sem isso o limite de login valeria para todos juntos.
+  if (production) app.set('trust proxy', 1);
   app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: production ? [] : null } } }));
   // Brotli quando o navegador aceita (gzip senão), em nível leve para não pesar no processador.
   // Imagens e fontes já vêm comprimidas e ficam de fora (o pacote só comprime tipos de texto).

@@ -28,7 +28,7 @@ export default function Plan() {
   const [routines, setRoutines] = useState([]);
   const [categories, setCategories] = useState([]);
   const [editing, setEditing] = useState(() => (location.state?.item
-    ? { initial: location.state.item.startMinutes != null ? location.state.item
+    ? { trazida: true, initial: location.state.item.startMinutes != null ? location.state.item
       : { ...location.state.item, startMinutes: 480, endMinutes: 480 + (location.state.item.estimatedMinutes || 30) } }
     : null));
   const [message, setMessage] = useState('');
@@ -69,6 +69,11 @@ export default function Plan() {
   const saved = () => { setEditing(null); notifyChanged(); load(); };
   const routineOf = (a) => routines.find((r) => r.id === a.routineId);
 
+  // Atividade trazida de outra tela continua aberta: trocar o dia é justamente mudar a data dela.
+  const irPara = (d) => { setDate(d); setEditing((e) => (e?.trazida ? e : null)); };
+  // O formulário precisa conhecer a repetição ao abrir, para perguntar se a mudança vale só para um dia.
+  const pronto = editing && (!editing.initial?.routineId || dados.date);
+
   const novo = () => setEditing({ initial: {} });
 
   return (
@@ -78,16 +83,16 @@ export default function Plan() {
         <button type="button" className="ghost" disabled={date < now.date} title={date < now.date ? 'Só dá para copiar para hoje ou dias futuros.' : undefined} onClick={() => setCopyOpen(true)}>Copiar de outro dia</button>
       </div>
       <div className="days-bar">
-        <button type="button" className="ghost small" aria-label="Semana anterior" onClick={() => { setDate(addDays(date, -7)); setEditing(null); }}>‹</button>
+        <button type="button" className="ghost small" aria-label="Semana anterior" onClick={() => irPara(addDays(date, -7))}>‹</button>
         <div className="dias">
           {Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((d) => (
-            <button key={d} type="button" className={`dia${d === date ? ' on' : ''}`} aria-pressed={d === date} onClick={() => { setDate(d); setEditing(null); }}>
+            <button key={d} type="button" className={`dia${d === date ? ' on' : ''}`} aria-pressed={d === date} onClick={() => irPara(d)}>
               {weekdayShort(d)} <b>{dayOfMonth(d)}</b>
               <span className="dia-carga" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.round(((carga[d] || 0) / 960) * 100))}%` }} /></span>
             </button>
           ))}
         </div>
-        <button type="button" className="ghost small" aria-label="Próxima semana" onClick={() => { setDate(addDays(date, 7)); setEditing(null); }}>›</button>
+        <button type="button" className="ghost small" aria-label="Próxima semana" onClick={() => irPara(addDays(date, 7))}>›</button>
       </div>
       {message && <p className="notice" role="status">{message}</p>}
       {semData.length > 0 && (
@@ -133,10 +138,10 @@ export default function Plan() {
             </ul>
           )}
         </section>
-        {editing ? (
-          <ActivityForm key={`${date}-${editing.initial?.id || `novo-${editing.initial?.startMinutes ?? ''}`}`} date={date} initial={editing.initial} routine={editing.routine}
+        {pronto ? (
+          <ActivityForm key={`${editing.trazida ? 'trazida' : date}-${editing.initial?.id || `novo-${editing.initial?.startMinutes ?? ''}`}`} date={date} initial={editing.initial} routine={editing.routine || routineOf(editing.initial || {})}
             categories={categories} now={now} onSaved={saved} onCancel={() => setEditing(null)} />
-        ) : loaded && (
+        ) : !editing && loaded && (
           <DaySummary acts={acts} categories={categories} inicio={user?.planningStart ?? 360} fim={user?.planningEnd ?? 1380}
             atrasada={atrasada} podeUsar={date >= now.date} onUsar={(initial) => setEditing({ initial })} />
         )}

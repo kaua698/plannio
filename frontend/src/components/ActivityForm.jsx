@@ -31,6 +31,8 @@ const CAMPOS_NA_TELA = ['date', 'endMinutes', 'intervalValue', 'name', 'startMin
 export default function ActivityForm({ date, initial, routine, categories, now, onSaved, onCancel }) {
   const editing = Boolean(initial?.id);
   const occurrence = Boolean(initial?.routineId && initial.exceptionKind !== 'DETACHED');
+  // Levar uma ocorrência para outro dia muda só ela; a repetição segue igual.
+  const outroDia = occurrence && date !== initial.date;
   const startRule = {
     repeat: occurrence && routine ? routine.frequency : 'NONE',
     weekdays: routine?.weekdays || [], intervalValue: routine?.intervalValue || 2, intervalUnit: routine?.intervalUnit || 'WEEK',
@@ -78,6 +80,7 @@ export default function ActivityForm({ date, initial, routine, categories, now, 
   async function send(extra = {}) {
     const body = { ...payload(), now, ...extra };
     if (occurrence) {
+      if (outroDia) return api(`/activities/${initial.id}`, { method: 'PATCH', body: { ...body, date, scope: 'this' } });
       if (f.repeat === 'NONE') return api(`/activities/${initial.id}`, { method: 'PATCH', body: { ...body, scope: 'this' } });
       if (!sameRule(f, startRule)) {
         return api(`/routines/${initial.routineId}`, { method: 'PATCH', body: { ...body, ...rule(), fromDate: initial.occurrenceDate } });
@@ -94,7 +97,7 @@ export default function ActivityForm({ date, initial, routine, categories, now, 
   }
 
   async function submit(extra = {}) {
-    const needsScope = occurrence && f.repeat !== 'NONE' && sameRule(f, startRule) && !extra.scope;
+    const needsScope = occurrence && !outroDia && f.repeat !== 'NONE' && sameRule(f, startRule) && !extra.scope;
     if (needsScope) { setScopeFor({ kind: 'save', extra }); return; }
     const faltando = { ...(f.start ? {} : { startMinutes: 'Informe o início.' }), ...(f.end ? {} : { endMinutes: 'Informe o término.' }) };
     if (Object.keys(faltando).length) { setFields(faltando); return; }

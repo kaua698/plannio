@@ -72,13 +72,16 @@ export async function recordChange(tx, before, after, reason, requestId = null) 
   });
 }
 
+// Etapa enviada só como texto continua marcada se já existia com o mesmo texto.
 export async function replaceSteps(tx, activityId, steps) {
+  const feitas = (await tx.steps.findMany({ activityId })).filter((s) => s.done).map((s) => s.text);
+  const jaFeita = (text) => { const i = feitas.indexOf(text); if (i >= 0) feitas.splice(i, 1); return i >= 0; };
   await tx.steps.removeMany({ activityId });
   let position = 0;
   for (const s of steps || []) {
     const text = typeof s === 'string' ? s : s.text;
     if (typeof text !== 'string' || !text.trim()) continue;
-    await tx.steps.insert({ activityId, text: text.trim(), done: Boolean(s.done), position: position++ });
+    await tx.steps.insert({ activityId, text: text.trim(), done: s.done === undefined ? jaFeita(text.trim()) : Boolean(s.done), position: position++ });
   }
 }
 
@@ -140,6 +143,7 @@ export async function createActivity(store, userId, input, now) {
     const data = await normalize(tx, userId, input, now);
     data.status = data.date && data.date < now.date ? 'DONE' : 'PENDING';
     if (data.date && !input.allowOverlap && OCCUPYING.has(data.status)) {
+      await ensureOccurrencesIn(tx, userId, data.date);
       const o = await findOverlaps(tx, userId, { date: data.date, start: data.startMinutes, end: data.endMinutes });
       if (o.length) throw overlapError(o);
     }
@@ -159,6 +163,7 @@ export async function updateInTx(tx, userId, a, input, now, { record = true } = 
   if (!a.date && next.date) next.status = next.date < now.date ? 'DONE' : 'PENDING';
   const moved = ['date', 'startMinutes', 'endMinutes'].some((k) => (a[k] ?? null) !== (next[k] ?? null));
   if (moved && next.date && !input.allowOverlap && occupies(next)) {
+    await ensureOccurrencesIn(tx, userId, next.date);
     const o = await findOverlaps(tx, userId, { date: next.date, start: next.startMinutes, end: next.endMinutes, excludeIds: [a.id] });
     if (o.length) throw overlapError(o);
   }
@@ -204,7 +209,7 @@ export async function getActivity(store, userId, id) {
   return store.transaction(async (tx) => present(tx, await loadOwned(tx, userId, id)));
 }
 
-export async function setStatus(store, userId, id, { status, actualStart = null, actualEnd = null }) {
+export async function setStatus(store, userId, id, { status, actualStart, actualEnd }) {
   const fields = {};
   if (!STATUSES.includes(status)) fields.status = 'Status inválido.';
   if ((actualStart == null) !== (actualEnd == null)) fields.actualEnd = 'Informe início e término juntos.';
@@ -216,7 +221,11 @@ export async function setStatus(store, userId, id, { status, actualStart = null,
   return store.transaction(async (tx) => {
     const a = await loadOwned(tx, userId, id);
     if (!a.date) throw invalid({ status: 'Agende a atividade antes de registrar o status.' });
-    const saved = await tx.activities.update(a.id, { status, actualStart, actualEnd, version: a.version + 1 });
+    const saved = await tx.activities.update(a.id, {
+      status, version: a.version + 1,
+      // Sem horários no pedido, "Concluir" mantém o tempo já registrado (pelo Foco, por exemplo).
+      ...(actualStart === undefined && ['DONE', 'PARTIAL'].includes(status) ? {} : { actualStart: actualStart ?? null, actualEnd: actualEnd ?? null }),
+    });
     return present(tx, saved);
   });
 }

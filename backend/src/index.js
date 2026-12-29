@@ -3,7 +3,7 @@ import { loadConfig } from './config.js';
 import { createApp } from './app.js';
 import { createStore } from './stores.js';
 
-// Servidor para a sua máquina e para hospedagens com processo sempre ligado. Na Vercel, a entrada é api/index.js.
+// Servidor para a sua máquina e para hospedagens com processo sempre ligado.
 const config = loadConfig();
 const production = config.nodeEnv === 'production';
 // E2E só vale fora de produção: serve as telas prontas nos testes.

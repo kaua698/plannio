@@ -21,7 +21,7 @@ function EditDialog({ routine, now, onClose, onSaved }) {
   const ref = useModal();
   const [f, setF] = useState({
     name: routine.name, start: formatMinutes(routine.startMinutes), end: formatMinutes(routine.endMinutes),
-    frequency: ['DAILY', 'WEEKDAYS', 'SPECIFIC_DAYS'].includes(routine.frequency) ? routine.frequency : 'SPECIFIC_DAYS',
+    frequency: routine.frequency,
     weekdays: routine.weekdays || [], fromDate: routine.startDate > now.date ? routine.startDate : now.date,
   });
   const [error, setError] = useState('');
@@ -32,11 +32,15 @@ function EditDialog({ routine, now, onClose, onSaved }) {
     try { await api(`/routines/${routine.id}/cancel`, { method: 'POST', body: { fromDate, now } }); onSaved(); } catch (e) { setError(e.message); }
   };
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
+  // A regra só vai no pedido se mudou: assim, mudar o nome não mexe nos dias nem no intervalo.
+  const diasDe = (l) => [...(l || [])].sort().join();
+  const mudouRegra = f.frequency !== routine.frequency || (f.frequency === 'SPECIFIC_DAYS' && diasDe(f.weekdays) !== diasDe(routine.weekdays));
   const save = async (allowOverlap = false) => {
     try {
       await api(`/routines/${routine.id}`, { method: 'PATCH', body: {
         fromDate: f.fromDate, name: f.name, startMinutes: parseTime(f.start), endMinutes: parseTime(f.end),
-        frequency: f.frequency, weekdays: f.frequency === 'SPECIFIC_DAYS' ? f.weekdays : [], now, allowOverlap,
+        ...(mudouRegra ? { frequency: f.frequency, weekdays: f.frequency === 'SPECIFIC_DAYS' ? f.weekdays : [], intervalValue: null, intervalUnit: null } : {}),
+        now, allowOverlap,
       } });
       onSaved();
     } catch (e) {
@@ -55,7 +59,8 @@ function EditDialog({ routine, now, onClose, onSaved }) {
       <fieldset className="f plain">
         <legend>Repetir</legend>
         <div className="chips">
-          {[['DAILY', 'Todos os dias'], ['WEEKDAYS', 'Dias úteis'], ['SPECIFIC_DAYS', 'Escolher dias']].map(([v, l]) => (
+          {[['DAILY', 'Todos os dias'], ['WEEKDAYS', 'Dias úteis'], ['SPECIFIC_DAYS', 'Escolher dias'],
+            ...(routine.frequency === 'CUSTOM' ? [['CUSTOM', ruleText(routine)]] : [])].map(([v, l]) => (
             <label key={v} className={`rp${f.frequency === v ? ' on' : ''}`}><input type="radio" name="freq" checked={f.frequency === v} onChange={() => setF((s) => ({ ...s, frequency: v }))} />{l}</label>
           ))}
         </div>

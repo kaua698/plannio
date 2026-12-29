@@ -41,6 +41,11 @@ export default function Focus() {
     if (idDaRota) api(`/activities/${idDaRota}`).then(setA).catch((e) => setErro(e.message));
   }, [idDaRota]);
   const id = a?.id;
+  // Outra atividade, outra sessão: o tempo de uma não pode ir para a outra.
+  const trocar = (novo) => {
+    setInicio(null); setPerguntando(false); setModo('25'); setTotal(25 * 60); setRestante(25 * 60);
+    navigate(`/foco/${novo}`);
+  };
 
   // Enquanto roda, o tempo que falta vem do relógio do sistema, então não atrasa se a aba ficar em segundo plano.
   useEffect(() => {
@@ -61,17 +66,19 @@ export default function Focus() {
     setModo(m); setTotal(s); setRestante(s);
   };
   const comecar = () => {
-    if (inicio == null) setInicio(nowLocal().minutes);
+    if (inicio == null) setInicio(nowLocal());
     setFimEm(Date.now() + restante * 1000);
   };
   const pausar = () => { setFimEm(null); };
   const terminar = () => { setFimEm(null); setPerguntando(true); };
   const registrar = async (status) => {
-    const fim = nowLocal().minutes;
-    const comeco = inicio ?? fim;
+    const agora = nowLocal();
+    const { date, minutes: comeco } = inicio ?? agora;
+    // Passou da meia-noite: a atividade é do dia em que começou, então termina no fim dele.
+    const fim = agora.date === date ? agora.minutes : 1440;
     try {
       await api(`/activities/${id}/status`, { method: 'POST', body: { status, actualStart: comeco, actualEnd: Math.max(comeco + 1, fim) } });
-      somarSessao(nowLocal().date);
+      somarSessao(date);
       notifyChanged();
       navigate('/hoje');
     } catch (e) { setErro(Object.values(e.fields || {})[0] || e.message); }
@@ -92,7 +99,7 @@ export default function Focus() {
         <div><small className="soft">Foco</small>
           {hoje && hoje.length > 0 && (
             <label className="foco-escolha">Atividade
-              <select value={a?.id || ''} disabled={rodando} onChange={(e) => navigate(`/foco/${e.target.value}`)}>
+              <select value={a?.id || ''} disabled={rodando} onChange={(e) => trocar(e.target.value)}>
                 {a && !hoje.some((x) => x.id === a.id) && <option value={a.id}>{a.name}</option>}
                 {hoje.map((x) => <option key={x.id} value={x.id}>{formatRange(x.startMinutes, x.endMinutes)} · {x.name}</option>)}
               </select>

@@ -4,7 +4,13 @@
 
 O Plannio é uma aplicação web para organizar o dia a dia. Você coloca o que vai fazer em cada horário, como acordar, ir para a faculdade e estudar. O site mostra o que fazer naquela hora, você marca o que fez e acompanha sua semana com uma ofensiva.
 
-> **Status do projeto:** funcional, com contas, banco de dados e testes automatizados. Roda localmente.
+> **Status do projeto:** funcional, com contas, banco de dados e testes automatizados. Versão no ar: [planniopv.vercel.app](https://planniopv.vercel.app).
+
+![Tela Hoje do Plannio](prints/plannio-hoje.webp)
+
+| Semana | Progresso |
+|---|---|
+| ![Semana](prints/plannio-semana.webp) | ![Progresso](prints/plannio-progresso.webp) |
 
 ## Sumário
 
@@ -430,10 +436,10 @@ $env:E2E_DATABASE_URL="postgresql://plannio:plannio@localhost:5433/plannio_test"
 ## Limitações conhecidas
 
 - Não há confirmação de e-mail nem recuperação de senha.
-- Não há limite de tentativas de login, previsto para uma etapa futura de segurança.
+- O limite de tentativas de login (10 erros em 15 minutos) é contado na memória de cada servidor.
 - O cadastro informa quando um e-mail já existe.
 - Não há tela para trocar a senha.
-- O projeto roda localmente e não tem publicação configurada.
+- A configuração da publicação na Vercel não está neste repositório.
 
 ## Roteiro
 
@@ -447,4 +453,4 @@ $env:E2E_DATABASE_URL="postgresql://plannio:plannio@localhost:5433/plannio_test"
 - [x] Testes do fluxo completo
 - [x] Sessões revogáveis
 - [x] Página de apresentação
-- [ ] Confirmação de e-mail, recuperação de senha e limite de tentativas
+- [ ] Confirmação de e-mail e recuperação de senha
